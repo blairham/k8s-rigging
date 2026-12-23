@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.0.1](https://github.com/blairham/k8s-rigging/compare/v0.0.0...v0.0.1) (2026-12-23)
+
+
+### Fixed
+
+* **apply:** report a wait when it changes, with what the pods are doing ([#19](https://github.com/blairham/k8s-rigging/issues/19)) ([60d250e](https://github.com/blairham/k8s-rigging/commit/60d250e6788039d3607b8b56a0f3aa42ce0ff8f6)), closes [#11](https://github.com/blairham/k8s-rigging/issues/11)
+* **cli:** report the model's problems and the kubernetes blocks' together ([#18](https://github.com/blairham/k8s-rigging/issues/18)) ([ac8111b](https://github.com/blairham/k8s-rigging/commit/ac8111b3b35bcaf1fabef1a437281655dd724dd0)), closes [#12](https://github.com/blairham/k8s-rigging/issues/12)
+* **engine:** indent every problem in a check error ([#16](https://github.com/blairham/k8s-rigging/issues/16)) ([1894f63](https://github.com/blairham/k8s-rigging/commit/1894f63fd25c48613b60753d2c8a5f08c74d348f)), closes [#15](https://github.com/blairham/k8s-rigging/issues/15)
+* **engine:** report everything down does in the remove phase ([#17](https://github.com/blairham/k8s-rigging/issues/17)) ([69c1dad](https://github.com/blairham/k8s-rigging/commit/69c1dad1e20f0490d50a14b3f73cdd2c9368a892)), closes [#14](https://github.com/blairham/k8s-rigging/issues/14)
+
 ## 0.0.0 (2026-12-23)
 
 
