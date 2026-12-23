@@ -2,8 +2,11 @@
 
 ## What k8s-rigging can do
 
-k8s-rigging is a library: it runs **as the program that embeds it**, with that program's
-kubeconfig, cluster credentials and registry access. What it does with them:
+k8s-rigging is a library and a CLI. It runs **as the program that embeds it**, or as the
+`k8s-rigging` command, with that program's kubeconfig, cluster credentials and registry access.
+The CLI reads only the kubeconfig and context it is given (by default the first file in
+`$KUBECONFIG`, else `~/.kube/config`, and its current context) and hands the library a copy
+holding that one context. What it does with them:
 
 - **It creates objects in the cluster and namespace it is given, and removes only its own.**
   Everything it creates carries its identity's labels (`rigging.io/*` by default), and removal
@@ -27,8 +30,8 @@ repository. A release is built by a workflow running on `main` (release-please m
 the certificate names `main` as its ref and the release's commit as its SHA: pin the SHA, which ties the signature to
 exactly that tag.
 
-`checksums.txt` is signed; it lists the digest of the source archive. Verify the signature, then the archive against
-it:
+`checksums.txt` is signed; it lists the digest of every archive (the binaries and the source). Verify the
+signature, then the archives against it:
 
 ```sh
 VERSION=v0.0.0

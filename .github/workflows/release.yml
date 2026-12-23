@@ -2,9 +2,10 @@ name: Release
 
 # A release is release-please's: merging its release pull request tags vX.Y.Z
 # and calls this workflow (release-please.yml), which releases through
-# blairham/.github's go-release.yml. k8s-rigging is a library, so nothing is
-# built: GoReleaser publishes the tagged source archive, signs checksums.txt
-# with keyless cosign, and attests build provenance for it. The notes are the tag's CHANGELOG.md section,
+# blairham/.github's go-release.yml. GoReleaser builds the k8s-rigging CLI,
+# publishes it with the tagged source archive, pushes a bottled formula to
+# blairham/homebrew-tap, signs checksums.txt with keyless cosign, and attests
+# build provenance. The notes are the tag's CHANGELOG.md section,
 # which release-please wrote. The signing identity is go-release.yml itself;
 # SECURITY.md shows how to verify it.
 #
@@ -65,10 +66,21 @@ jobs:
     needs: version
     permissions:
       contents: write # the GitHub release and its assets
-      packages: write # go-release.yml asks for it; nothing here pushes images
+      packages: write # the Homebrew bottles on ghcr.io
       id-token: write # keyless cosign and provenance signing
       attestations: write # store the provenance in the repository's attestations
     uses: blairham/.github/.github/workflows/go-release.yml@210157d8ce8e5d3dbe4790057a401d2b060e4292 # v0.0.6
     with:
       tag: ${{ inputs.tag }}
       snapshot: ${{ inputs.dry-run == true }}
+      # blairham/goreleaser homebrew-bottles-layout-v4: goreleaser/goreleaser#7342's
+      # head, which adds homebrew_bottles.
+      goreleaser-ref: 232fb741a1e52b5ba532d33d2b2e2d6b86ccf568
+    secrets:
+      # A token with contents:write on blairham/homebrew-tap.
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+      MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+      MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+      MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+      MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}

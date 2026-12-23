@@ -1,10 +1,11 @@
 # k8s-rigging
 
-A Go library, and in time a CLI, for running a multi-service development environment on
-Kubernetes from one declarative stack file.
+A CLI and a Go library for running a multi-service development environment on Kubernetes from
+one declarative stack file.
 
-> **Status: pre-release.** The library can load a stack, bring it up on an existing cluster, read
-> it back and tear it down. The CLI does not exist yet. The first release is `v0.0.0`.
+> **Status: pre-release.** It can load a stack, bring it up on a cluster you already have, read
+> it back and tear it down, from the command line or as a library. Image builds, local port
+> forwards and clusters of its own are not here yet.
 
 ## The stack file
 
@@ -50,6 +51,40 @@ An extension registered by the embedding tool is configured under `kubernetes.ex
 s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 ```
 
+## The command line
+
+```sh
+brew install blairham/tap/k8s-rigging
+```
+
+The cluster and engine come from `backends.yaml`, never from the stack file. Beside the stack:
+
+```yaml
+backends:
+  dev:
+    cluster:
+      provider: existing
+      options: {context: dev}   # a context of your kubeconfig; the current one by default
+default: dev
+```
+
+Then:
+
+```sh
+k8s-rigging validate    # check the stack, without a cluster
+k8s-rigging plan        # every object and Secret up would make; changes nothing
+k8s-rigging up          # apply, and wait for every service to be ready
+k8s-rigging status      # each service's state
+k8s-rigging list        # every environment on the cluster
+k8s-rigging describe    # the backend that runs it, and what each service is made of
+k8s-rigging down        # remove the environment
+```
+
+`-cluster existing -context dev` chooses the same without a file. The `existing` provider is the
+only one so far: it runs on a cluster you already have, reads the kubeconfig you name (the first
+file in `$KUBECONFIG`, else `~/.kube/config`), and never changes its current context. Every
+command and option is in [docs/cli.md](docs/cli.md).
+
 ## Packages
 
 | Package | What it does |
@@ -65,6 +100,7 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 | `cluster/existing` | the provider for a cluster that already exists: one context of a kubeconfig, handed on narrowed to that context |
 | `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
 | `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
+| `command` | the CLI, on the packages above alone: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe` |
 
 The library never touches the process: no environment reads, standard streams, exits or home
 directory. Callers pass everything in.

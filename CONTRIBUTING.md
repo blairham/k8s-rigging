@@ -51,8 +51,8 @@ sublicensing, and you affirm the work is your own -- including that no employer 
 
 Releases are release-please's. Every merge to `main` updates one standing pull request,
 `chore(main): release X.Y.Z`, with the next version and its `CHANGELOG.md` section. Merging it is
-the release: it tags `vX.Y.Z`, and `release-please.yml` calls `release.yml`, which signs and
-attests the source archive. Never tag by hand. `Release-As: X.Y.Z` in a PR body forces a version. A title that went wrong after the merge is fixed on the merged pull
+the release: it tags `vX.Y.Z`, and `release-please.yml` calls `release.yml`, which builds the CLI, signs and
+attests the archives, and updates the `k8s-rigging` formula in `blairham/homebrew-tap`. Never tag by hand. `Release-As: X.Y.Z` in a PR body forces a version. A title that went wrong after the merge is fixed on the merged pull
 request: add the messages it should have had between `BEGIN_COMMIT_OVERRIDE` and
 `END_COMMIT_OVERRIDE` in its body, **separated by blank lines**. release-please starts at the first
 `BEGIN_COMMIT_OVERRIDE` anywhere in the body, so never write that word elsewhere in a PR body.
