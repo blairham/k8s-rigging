@@ -3,6 +3,7 @@
 
 // Package rigging runs a multi-service development environment on
 // Kubernetes from one declarative stack file. The repository is pre-release:
-// this package exists so the module resolves, and its API arrives with the
-// first release.
+// its packages so far are identity (who the library acts as, and the naming
+// contract), capability (what a cluster offers) and stack (loading and
+// validating a stack file).
 package rigging

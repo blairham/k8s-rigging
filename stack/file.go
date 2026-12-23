@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package stack
+
+import "go.yaml.in/yaml/v3"
+
+// The kubernetes block as written. stack-spec's Block.Decode reads these
+// strictly: a key none of them defines is a located problem. They are turned
+// into the public, typed values by validation, never handed out.
+
+// fileStack is the stack-level kubernetes block.
+type fileStack struct {
+	Secrets   map[string]fileSecret `yaml:"secrets"`
+	Isolation at[string]            `yaml:"isolation"`
+}
+
+type fileSecret struct {
+	Generate *fileGenerate `yaml:"generate"`
+	TLS      *fileTLS      `yaml:"tls"`
+	Env      at[string]    `yaml:"env"`
+}
+
+type fileGenerate struct {
+	Length at[int] `yaml:"length"`
+}
+
+type fileTLS struct {
+	Hosts      []at[string] `yaml:"hosts"`
+	CommonName at[string]   `yaml:"commonName"`
+	Validity   at[string]   `yaml:"validity"`
+}
+
+// fileService is a service's kubernetes block.
+type fileService struct {
+	PodLabels      map[string]at[string] `yaml:"podLabels"`
+	PodAnnotations map[string]at[string] `yaml:"podAnnotations"`
+	Storage        *fileStorage          `yaml:"storage"`
+	Job            *fileJob              `yaml:"job"`
+	Expose         []fileExpose          `yaml:"expose"`
+	Kind           at[string]            `yaml:"kind"`
+	NodeGroup      at[string]            `yaml:"nodeGroup"`
+}
+
+type fileStorage struct {
+	Size  at[string] `yaml:"size"`
+	Class at[string] `yaml:"class"`
+}
+
+type fileJob struct {
+	ActiveDeadline at[string] `yaml:"activeDeadline"`
+	BackoffLimit   at[int]    `yaml:"backoffLimit"`
+}
+
+type fileExpose struct {
+	Port at[string] `yaml:"port"`
+	Host at[string] `yaml:"host"`
+	Path at[string] `yaml:"path"`
+}
+
+// at is a scalar together with where it was written, so a problem with its
+// value is located at the value, not at the start of the block.
+type at[T any] struct {
+	V      T
+	Line   int
+	Column int
+	Set    bool
+}
+
+// UnmarshalYAML records the position, then decodes the scalar. A value of
+// the wrong kind comes back as the library's located type error.
+func (a *at[T]) UnmarshalYAML(n *yaml.Node) error {
+	a.Line, a.Column, a.Set = n.Line, n.Column, true
+	return n.Decode(&a.V)
+}

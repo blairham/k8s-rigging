@@ -1,48 +1,73 @@
 # k8s-rigging
 
-A Go library for running a multi-service development environment on Kubernetes from one
-declarative stack file: validate the stack, render it to manifests, build its images, deploy it
-into a cluster (or a vcluster of its own), forward its ports to your machine, and take it all down
-again.
+A Go library, and in time a CLI, for running a multi-service development environment on
+Kubernetes from one declarative stack file.
 
-> **Status: pre-release.** The repository is set up and the code is on its way; there is nothing to
-> import yet. The first release, `v0.0.0`, is the first one with an API.
+> **Status: pre-release.** Loading and validating a stack works; rendering and applying it do
+> not exist yet. The first release is `v0.0.0`.
 
-## What it will contain
+## The stack file
 
-| Package area | What it does |
+A stack is [stack-spec](https://github.com/blairham/stack-spec)'s neutral model, `stack.yaml`
+(plus an optional `stack.local.yaml`), with a typed `kubernetes:` block for what only a
+Kubernetes-native engine can honor:
+
+```yaml
+kubernetes:
+  isolation: shared            # or dedicated: a control plane of its own
+  secrets:
+    db-password:
+      generate: {length: 32}
+    web-tls:
+      tls: {hosts: [web.example.dev]}
+services:
+  db:
+    image: postgres:17
+    ports: [5432]
+    volumes: [{type: volume, source: data, target: /var/lib/postgresql/data}]
+    secrets:
+      POSTGRES_PASSWORD: {ref: db-password}
+    kubernetes:
+      kind: StatefulSet
+      storage: {size: 5Gi}
+  web:
+    image: example.dev/web:1
+    ports: [{container: 8080, name: http}]
+    kubernetes:
+      expose: [{port: http, host: web.example.dev}]
+```
+
+A block for another engine (such as `compose:`) is refused, never ignored. Every problem in a
+stack is reported at once, located by file, line and column.
+
+```go
+s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
+```
+
+## Packages
+
+| Package | What it does |
 |---|---|
-| stack schema | the stack file's types, defaults and validation |
-| render | a stack to Kubernetes objects: Deployments, Services, Ingress, config |
-| build | the stack's images, with registry auth through an injected keychain |
-| deploy | server-side apply of the rendered objects, and their removal |
-| cluster, vcluster | the cluster a stack runs in, or a vcluster per environment |
-| scale | scaling a stack's workloads up and down |
-| localports | forwarding a stack's ports to `127.0.0.1` |
-| rigs | named, isolated copies of a stack side by side ("rigs") |
-| fragments | reusable pieces of stack, resolved by reference |
+| `identity` | who the library acts as, and the versioned naming contract every label, namespace and context follows |
+| `capability` | typed facts about a cluster: registry, load balancers, ingress, node groups, workload identity, layering |
+| `stack` | loads and validates a stack: the model, then its `kubernetes:` blocks |
+
+The library never touches the process: no environment reads, standard streams, exits or home
+directory. Callers pass everything in.
 
 ## Identity
 
 Everything the library creates is marked as its own, so it never touches what it did not create.
-The defaults are:
+The defaults:
 
 | | Default |
 |---|---|
 | API group and label/annotation prefix | `rigging.io` |
 | server-side apply field manager | `rigging` |
+| namespace prefix | `rigging-` |
 | kube context prefix | `rigging/` |
-| stack file | `rigging.yaml` |
 
-A tool that embeds the library passes its own identity instead, so its existing stacks and
-running environments keep their names.
-
-## Related
-
-- `k8s-rigging-provider` will run [chaos-lab](https://github.com/blairham/chaos-lab) scenarios
-  against an environment k8s-rigging deploys, as
-  [kind-compose-provider](https://github.com/blairham/kind-compose-provider) does for
-  kind-compose.
+A tool that embeds the library passes its own `identity.Identity` instead.
 
 ## Contributing
 

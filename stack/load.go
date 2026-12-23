@@ -1,0 +1,481 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package stack
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	spec "github.com/blairham/stack-spec/stack"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/api/validate/content"
+
+	"github.com/blairham/k8s-rigging/identity"
+)
+
+// LoadOptions say where a stack is and who loads it.
+type LoadOptions struct {
+	// Root is the project directory; every path in the stack is relative to
+	// it and cannot leave it.
+	Root fs.FS
+	// Identity reserves its own label and annotation keys: a stack may not
+	// set them on a pod. The zero value means [identity.Default].
+	Identity identity.Identity
+	// Files are merged in order, as stack-spec's Load documents. Empty means
+	// stack.yaml, then stack.local.yaml when it exists.
+	Files []string
+}
+
+// Load reads the stack's files with stack-spec, validates the model, and
+// decodes and validates the kubernetes blocks. Every problem is returned in
+// one *spec.ValidationError (from github.com/blairham/stack-spec/stack),
+// sorted by file, line, column and path.
+func Load(ctx context.Context, opts LoadOptions) (*Stack, error) {
+	m, err := spec.Load(ctx, spec.LoadOptions{Root: opts.Root, Files: opts.Files})
+	if err != nil {
+		return nil, err
+	}
+	return FromModel(m, opts.Identity)
+}
+
+// FromModel validates a model that was decoded elsewhere, or built in code by
+// a tool converting its own format, and decodes its kubernetes blocks. A zero
+// id means [identity.Default].
+func FromModel(m *spec.Stack, id identity.Identity) (*Stack, error) {
+	if m == nil {
+		return nil, ErrNilModel
+	}
+	if id == (identity.Identity{}) {
+		id = identity.Default()
+	}
+	if err := id.Validate(); err != nil {
+		return nil, err
+	}
+	v := &loader{id: id, out: &Stack{
+		Model:     m,
+		Isolation: IsolationShared,
+		Secrets:   map[string]SecretSource{},
+		Services:  map[string]Service{},
+	}}
+	if err := spec.Validate(m); err != nil {
+		var ve *spec.ValidationError
+		if !errors.As(err, &ve) {
+			return nil, err
+		}
+		v.problems = append(v.problems, ve.Problems...)
+	}
+	v.stack()
+	if len(v.problems) > 0 {
+		return nil, v.err()
+	}
+	return v.out, nil
+}
+
+// Error is a constant error, so sentinel errors are immutable values.
+type Error string
+
+// Error returns the message.
+func (e Error) Error() string { return string(e) }
+
+// ErrNilModel means FromModel was given no model.
+const ErrNilModel Error = "stack: nil model"
+
+type loader struct {
+	out      *Stack
+	id       identity.Identity
+	problems []spec.Problem
+}
+
+func (l *loader) err() error {
+	slices.SortStableFunc(l.problems, func(a, b spec.Problem) int {
+		return cmp.Or(
+			cmp.Compare(a.Location.File, b.Location.File),
+			cmp.Compare(a.Location.Line, b.Location.Line),
+			cmp.Compare(a.Location.Column, b.Location.Column),
+			cmp.Compare(a.Path, b.Path),
+			cmp.Compare(a.Message, b.Message),
+		)
+	})
+	return &spec.ValidationError{Problems: slices.Compact(l.problems)}
+}
+
+// errorf records a problem at path, located at a scalar's position in the
+// file of block b, or at the block when the scalar was not written.
+func errorf[T any](l *loader, b spec.Block, a at[T], path, format string, args ...any) {
+	loc := b.Location()
+	if a.Set {
+		loc.Line, loc.Column = a.Line, a.Column
+	}
+	l.problems = append(l.problems, spec.Problem{Path: path, Message: fmt.Sprintf(format, args...), Location: loc})
+}
+
+// decode reads a block strictly into out, recording its problems. It reports
+// whether the block decoded cleanly.
+func (l *loader) decode(b spec.Block, out any) bool {
+	err := b.Decode(out)
+	if err == nil {
+		return true
+	}
+	var ve *spec.ValidationError
+	if errors.As(err, &ve) {
+		l.problems = append(l.problems, ve.Problems...)
+	} else {
+		l.problems = append(l.problems, spec.Problem{Message: err.Error(), Location: b.Location()})
+	}
+	return false
+}
+
+// refuse records every engine block this engine does not honor.
+func (l *loader) refuse(prefix string, blocks map[spec.BlockKind]spec.Block) {
+	for _, k := range slices.Sorted(maps.Keys(blocks)) {
+		if k != spec.Kubernetes {
+			l.problems = append(l.problems, spec.Problem{
+				Path:     join(prefix, string(k)),
+				Message:  fmt.Sprintf("k8s-rigging does not honor the %s block", k),
+				Location: blocks[k].Location(),
+			})
+		}
+	}
+}
+
+func join(prefix, key string) string {
+	if prefix == "" {
+		return key
+	}
+	return prefix + "." + key
+}
+
+func (l *loader) stack() {
+	m := l.out.Model
+	l.refuse("", m.Blocks)
+	if b, ok := m.Blocks[spec.Kubernetes]; ok {
+		var f fileStack
+		if l.decode(b, &f) {
+			l.stackBlock(b, f)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.Services)) {
+		svc := m.Services[name]
+		prefix := "services." + name
+		l.refuse(prefix, svc.Blocks)
+		out := Service{Kind: Deployment}
+		if b, ok := svc.Blocks[spec.Kubernetes]; ok {
+			var f fileService
+			if l.decode(b, &f) {
+				out = l.service(b, prefix+".kubernetes", svc, f)
+			}
+		}
+		l.out.Services[name] = out
+	}
+	l.crossService()
+}
+
+func (l *loader) stackBlock(b spec.Block, f fileStack) {
+	switch iso := Isolation(f.Isolation.V); iso {
+	case "", IsolationShared, IsolationDedicated:
+		if iso != "" {
+			l.out.Isolation = iso
+		}
+	default:
+		errorf(l, b, f.Isolation, "kubernetes.isolation", "%q is not an isolation level: use %q or %q",
+			iso, IsolationShared, IsolationDedicated)
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Secrets)) {
+		p := "kubernetes.secrets." + name
+		if errs := content.IsDNS1123Subdomain(name); len(errs) > 0 {
+			errorf(l, b, at[string]{}, p, "%q is not a valid secret name: %s", name, strings.Join(errs, "; "))
+		}
+		if src, ok := l.secret(b, p, f.Secrets[name]); ok {
+			l.out.Secrets[name] = src
+		}
+	}
+}
+
+func (l *loader) secret(b spec.Block, p string, f fileSecret) (SecretSource, bool) {
+	var out SecretSource
+	n := 0
+	if f.Generate != nil {
+		n++
+		g := &Generate{Length: DefaultGenerateLength}
+		if f.Generate.Length.Set {
+			g.Length = f.Generate.Length.V
+			if g.Length < 16 || g.Length > 4096 {
+				errorf(l, b, f.Generate.Length, p+".generate.length", "must be between 16 and 4096")
+			}
+		}
+		out.Generate = g
+	}
+	if f.TLS != nil {
+		n++
+		out.TLS = l.tls(b, p+".tls", f.TLS)
+	}
+	if f.Env.Set {
+		n++
+		out.Env = f.Env.V
+		if len(content.IsCIdentifier(out.Env)) > 0 {
+			errorf(l, b, f.Env, p+".env", "%q is not a valid environment variable name", out.Env)
+		}
+	}
+	if n != 1 {
+		errorf(l, b, f.Env, p, "set exactly one of generate, tls and env")
+		return out, false
+	}
+	return out, true
+}
+
+func (l *loader) tls(b spec.Block, p string, f *fileTLS) *TLS {
+	t := &TLS{CommonName: f.CommonName.V, Validity: DefaultTLSValidity}
+	if len(f.Hosts) == 0 {
+		errorf(l, b, f.CommonName, p+".hosts", "a certificate needs at least one host")
+	}
+	for i, h := range f.Hosts {
+		host := strings.TrimPrefix(h.V, "*.")
+		if errs := content.IsDNS1123Subdomain(host); len(errs) > 0 {
+			errorf(l, b, h, fmt.Sprintf("%s.hosts[%d]", p, i), "%q is not a DNS name", h.V)
+		}
+		t.Hosts = append(t.Hosts, h.V)
+	}
+	if f.Validity.Set {
+		d, err := time.ParseDuration(f.Validity.V)
+		switch {
+		case err != nil:
+			errorf(l, b, f.Validity, p+".validity", "must be a duration such as \"2160h\"")
+		case d < time.Hour:
+			errorf(l, b, f.Validity, p+".validity", "must be at least one hour")
+		default:
+			t.Validity = d
+		}
+	}
+	return t
+}
+
+func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService) Service {
+	out := Service{Kind: Deployment, NodeGroup: f.NodeGroup.V}
+	switch k := WorkloadKind(f.Kind.V); k {
+	case "":
+	case Deployment, StatefulSet, Job:
+		out.Kind = k
+	default:
+		errorf(l, b, f.Kind, p+".kind", "%q is not a workload kind: use %s, %s or %s", k, Deployment, StatefulSet, Job)
+	}
+	if out.NodeGroup != "" && len(content.IsDNS1123Label(out.NodeGroup)) > 0 {
+		errorf(l, b, f.NodeGroup, p+".nodeGroup", "%q is not a valid node group name", out.NodeGroup)
+	}
+	out.PodLabels = l.metadata(b, p+".podLabels", f.PodLabels, true)
+	out.PodAnnotations = l.metadata(b, p+".podAnnotations", f.PodAnnotations, false)
+	out.Storage = l.storage(b, p+".storage", svc, f.Storage)
+	out.Job = l.job(b, p+".job", out.Kind, f)
+	if out.Kind == Job {
+		if svc.Replicas != nil && *svc.Replicas != 1 {
+			errorf(l, b, f.Kind, p+".kind", "a Job runs once: replicas must be 1 or unset")
+		}
+		if svc.Readiness != nil {
+			errorf(l, b, f.Kind, p+".kind", "a Job has no readiness: wait for it with the \"completed\" condition")
+		}
+		if len(f.Expose) > 0 {
+			errorf(l, b, f.Expose[0].Port, p+".expose", "a Job cannot be exposed")
+		}
+	}
+	for i, e := range f.Expose {
+		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
+	}
+	return out
+}
+
+// metadata checks pod label or annotation keys and values, and refuses keys
+// the identity reserves.
+func (l *loader) metadata(b spec.Block, p string, in map[string]at[string], label bool) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for _, k := range slices.Sorted(maps.Keys(in)) {
+		v := in[k]
+		kp := p + "." + k
+		if errs := content.IsLabelKey(k); len(errs) > 0 {
+			errorf(l, b, v, kp, "%q is not a valid key: %s", k, strings.Join(errs, "; "))
+		}
+		if l.reserved(k) {
+			errorf(l, b, v, kp, "%q is reserved for k8s-rigging's own use", k)
+		}
+		if label {
+			if errs := content.IsLabelValue(v.V); len(errs) > 0 {
+				errorf(l, b, v, kp, "%q is not a valid label value: %s", v.V, strings.Join(errs, "; "))
+			}
+		}
+		out[k] = v.V
+	}
+	return out
+}
+
+func (l *loader) reserved(key string) bool {
+	prefix, _, ok := strings.Cut(key, "/")
+	if !ok {
+		return false
+	}
+	return prefix == l.id.Domain || strings.HasSuffix(prefix, "."+l.id.Domain) ||
+		key == identity.ManagedByLabel || key == identity.PartOfLabel ||
+		prefix == "applyset.kubernetes.io"
+}
+
+func (l *loader) storage(b spec.Block, p string, svc spec.Service, f *fileStorage) *Storage {
+	if f == nil {
+		return nil
+	}
+	if !slices.ContainsFunc(svc.Volumes, func(v spec.Volume) bool { return v.Type == spec.VolumeNamed }) {
+		errorf(l, b, f.Size, p, "the service has no named volume to size")
+	}
+	out := &Storage{Class: f.Class.V}
+	if f.Class.Set && len(content.IsDNS1123Subdomain(f.Class.V)) > 0 {
+		errorf(l, b, f.Class, p+".class", "%q is not a valid StorageClass name", f.Class.V)
+	}
+	if !f.Size.Set {
+		errorf(l, b, f.Size, p+".size", "a size is required, such as \"5Gi\"")
+		return out
+	}
+	q, err := resource.ParseQuantity(f.Size.V)
+	switch {
+	case err != nil:
+		errorf(l, b, f.Size, p+".size", "%q is not a quantity such as \"5Gi\"", f.Size.V)
+	case q.Sign() <= 0:
+		errorf(l, b, f.Size, p+".size", "must be more than zero")
+	default:
+		out.Size = q
+	}
+	return out
+}
+
+func (l *loader) job(b spec.Block, p string, kind WorkloadKind, f fileService) *JobSettings {
+	if kind != Job {
+		if f.Job != nil {
+			errorf(l, b, f.Kind, p, "job settings need kind: Job")
+		}
+		return nil
+	}
+	out := &JobSettings{}
+	if f.Job == nil {
+		return out
+	}
+	if f.Job.BackoffLimit.Set {
+		n := f.Job.BackoffLimit.V
+		if n < 0 || n > 100 {
+			errorf(l, b, f.Job.BackoffLimit, p+".backoffLimit", "must be between 0 and 100")
+		} else {
+			n32 := int32(n) //nolint:gosec // bounded just above
+			out.BackoffLimit = &n32
+		}
+	}
+	if f.Job.ActiveDeadline.Set {
+		d, err := time.ParseDuration(f.Job.ActiveDeadline.V)
+		if err != nil || d < time.Second {
+			errorf(l, b, f.Job.ActiveDeadline, p+".activeDeadline", "must be a duration of at least one second, such as \"10m\"")
+		} else {
+			out.ActiveDeadline = d
+		}
+	}
+	return out
+}
+
+func (l *loader) expose(b spec.Block, p string, svc spec.Service, f fileExpose) Expose {
+	out := Expose{Port: f.Port.V, Host: f.Host.V, Path: f.Path.V}
+	if !f.Port.Set {
+		errorf(l, b, f.Port, p+".port", "a port is required")
+	} else if !hasPort(svc.Ports, out.Port) {
+		errorf(l, b, f.Port, p+".port", "%q is not one of the service's ports", out.Port)
+	}
+	if !f.Host.Set {
+		errorf(l, b, f.Host, p+".host", "a host is required")
+	} else if errs := content.IsDNS1123Subdomain(out.Host); len(errs) > 0 {
+		errorf(l, b, f.Host, p+".host", "%q is not a DNS name", out.Host)
+	}
+	if out.Path == "" {
+		out.Path = "/"
+	} else if !strings.HasPrefix(out.Path, "/") || strings.ContainsAny(out.Path, " \t\n?#") {
+		errorf(l, b, f.Path, p+".path", "%q must be a URL path starting with '/'", out.Path)
+	}
+	return out
+}
+
+func hasPort(ports []spec.Port, ref string) bool {
+	n, err := strconv.Atoi(ref)
+	return slices.ContainsFunc(ports, func(p spec.Port) bool {
+		return (p.Name != "" && p.Name == ref) || (err == nil && p.Container == n)
+	})
+}
+
+// crossService checks what spans services: secret references against their
+// sources, "completed" dependencies against Jobs, and two services exposed
+// at the same host and path.
+func (l *loader) crossService() {
+	m := l.out.Model
+	routes := map[string]string{} // host+path -> service
+	for _, name := range slices.Sorted(maps.Keys(m.Services)) {
+		svc := m.Services[name]
+		p := "services." + name
+		kb := svc.Blocks[spec.Kubernetes]
+		for _, env := range slices.Sorted(maps.Keys(svc.Secrets)) {
+			l.secretRef(p+".secrets."+env, svc.Secrets[env])
+		}
+		for _, dep := range slices.Sorted(maps.Keys(svc.DependsOn)) {
+			target, ok := l.out.Services[dep]
+			if !ok {
+				continue // stack-spec reports the unknown service
+			}
+			if c := svc.DependsOn[dep].Condition; c == spec.Completed && target.Kind != Job {
+				l.problems = append(l.problems, spec.Problem{
+					Path:    p + ".dependsOn." + dep,
+					Message: fmt.Sprintf("only a Job completes, and %q is a %s", dep, target.Kind),
+				})
+			} else if c == spec.Ready && target.Kind == Job {
+				l.problems = append(l.problems, spec.Problem{
+					Path:    p + ".dependsOn." + dep,
+					Message: fmt.Sprintf("%q is a Job, which is never ready: wait for it with \"completed\"", dep),
+				})
+			}
+		}
+		for i, e := range l.out.Services[name].Expose {
+			route := e.Host + e.Path
+			if other, ok := routes[route]; ok {
+				l.problems = append(l.problems, spec.Problem{
+					Path:     fmt.Sprintf("%s.kubernetes.expose[%d]", p, i),
+					Message:  fmt.Sprintf("%s is already exposed by %q", route, other),
+					Location: kb.Location(),
+				})
+				continue
+			}
+			routes[route] = name
+		}
+	}
+}
+
+// secretRef checks a reference to a secret the stack makes: the key must be
+// one the secret holds, and a TLS secret used as one variable must say
+// which key.
+func (l *loader) secretRef(p string, ref spec.SecretRef) {
+	src, ok := l.out.Secrets[ref.Ref]
+	if !ok {
+		return // a Secret that must already exist
+	}
+	keys := src.Keys()
+	switch {
+	case ref.Key != "" && !slices.Contains(keys, ref.Key):
+		l.problems = append(l.problems, spec.Problem{
+			Path:    p + ".key",
+			Message: fmt.Sprintf("secret %q holds %s, not %q", ref.Ref, strings.Join(keys, ", "), ref.Key),
+		})
+	case ref.Key == "" && ref.File == "" && len(keys) > 1:
+		l.problems = append(l.problems, spec.Problem{
+			Path:    p,
+			Message: fmt.Sprintf("secret %q holds %s: choose one with key", ref.Ref, strings.Join(keys, ", ")),
+		})
+	}
+}

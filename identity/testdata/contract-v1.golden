@@ -1,0 +1,74 @@
+naming contract v1
+hash("")=af5570f5a1810b7a hash("a","b")=3c9d591045bc8876 hash("ab")=9caccc24b5d7e06c
+identity name="rigging" domain="rigging.io" part-of=""
+  field-manager rigging
+  label environment rigging.io/environment
+  label owner rigging.io/owner
+  label service rigging.io/service
+  label level rigging.io/level
+  annotation content-hash rigging.io/content-hash
+  annotation owned-namespace rigging.io/owned
+  selector web rigging.io/service=web
+  applyset tooling rigging/v1
+  applyset workload parent=rigging-applyset id(ns=demo)=applyset-Lj_nxTcgcJKsH7BuReJfw6WkeBueINVnCfOcq1-XDzk-v1
+  applyset host parent=rigging-applyset-host id(ns=demo)=applyset-84YUpi9oKEbpmZvNQk-2QT-PmgUzosDTIsGSBZJ96nU-v1
+  env name="web" owner=""
+    namespace rigging-web (11)
+    context rigging/web
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=web
+  env name="demo" owner="alice"
+    namespace rigging-demo-alice (18)
+    context rigging/alice/demo
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=demo,rigging.io/owner=alice
+  env name="Feature_Branch.42" owner="Bob Smith"
+    namespace rigging-feature-branch-42-bob-smith (35)
+    context rigging/bob-smith/feature-branch-42
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=feature-branch-42,rigging.io/owner=bob-smith
+  env name="api" owner="a-very-long-owner-name-that-is-cut"
+    namespace rigging-api-a-very-long-owner-na (32)
+    context rigging/a-very-long-owner-name-that-is-cut/api
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=api,rigging.io/owner=a-very-long-owner-name-that-is-cut
+  env name="long-environment-name-long-environment-name-long-environment-name-long-environment-name-" owner="carol"
+    namespace rigging-long-environment-name-long-environment-nam-17b5b6-carol (63)
+    context rigging/carol/long-environment-name-long-environment-name-long-environment-name-long-environment-name
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=long-environment-name-long-environment-name-long-environ-34f83d,rigging.io/owner=carol
+  env name="long-environment-name-long-environment-name-long-environment-name-long-environment-name-b" owner="carol"
+    namespace rigging-long-environment-name-long-environment-nam-c4a873-carol (63)
+    context rigging/carol/long-environment-name-long-environment-name-long-environment-name-long-environment-name-b
+    labels app.kubernetes.io/managed-by=rigging,rigging.io/environment=long-environment-name-long-environment-name-long-environ-5d59d7,rigging.io/owner=carol
+identity name="acme" domain="example.dev" part-of="platform"
+  field-manager acme
+  label environment example.dev/environment
+  label owner example.dev/owner
+  label service example.dev/service
+  label level example.dev/level
+  annotation content-hash example.dev/content-hash
+  annotation owned-namespace example.dev/owned
+  selector web example.dev/service=web
+  applyset tooling acme/v1
+  applyset workload parent=acme-applyset id(ns=demo)=applyset-TeMF-kz9gOPLt5tFyy8AP0kxkyazGyn33Oli9SFhvbI-v1
+  applyset host parent=acme-applyset-host id(ns=demo)=applyset-Z7fbMhJGKIxKz1hdCTKWT3MU9qEbWjiXte0zW_bLIx4-v1
+  env name="web" owner=""
+    namespace acme-web (8)
+    context acme/web
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=web
+  env name="demo" owner="alice"
+    namespace acme-demo-alice (15)
+    context acme/alice/demo
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=demo,example.dev/owner=alice
+  env name="Feature_Branch.42" owner="Bob Smith"
+    namespace acme-feature-branch-42-bob-smith (32)
+    context acme/bob-smith/feature-branch-42
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=feature-branch-42,example.dev/owner=bob-smith
+  env name="api" owner="a-very-long-owner-name-that-is-cut"
+    namespace acme-api-a-very-long-owner-na (29)
+    context acme/a-very-long-owner-name-that-is-cut/api
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=api,example.dev/owner=a-very-long-owner-name-that-is-cut
+  env name="long-environment-name-long-environment-name-long-environment-name-long-environment-name-" owner="carol"
+    namespace acme-long-environment-name-long-environment-name-l-17b5b6-carol (63)
+    context acme/carol/long-environment-name-long-environment-name-long-environment-name-long-environment-name
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=long-environment-name-long-environment-name-long-environ-34f83d,example.dev/owner=carol
+  env name="long-environment-name-long-environment-name-long-environment-name-long-environment-name-b" owner="carol"
+    namespace acme-long-environment-name-long-environment-name-l-c4a873-carol (63)
+    context acme/carol/long-environment-name-long-environment-name-long-environment-name-long-environment-name-b
+    labels app.kubernetes.io/managed-by=acme,app.kubernetes.io/part-of=platform,example.dev/environment=long-environment-name-long-environment-name-long-environ-5d59d7,example.dev/owner=carol
