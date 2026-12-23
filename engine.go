@@ -269,6 +269,14 @@ func applyEvent(a apply.Event) engine.Event {
 	return engine.Event{Phase: phase, Service: a.Unit, Message: msg}
 }
 
+// removeEvent is applyEvent for Down, where pruning and waiting are both
+// part of removing the environment.
+func removeEvent(a apply.Event) engine.Event {
+	ev := applyEvent(a)
+	ev.Phase = engine.PhaseRemove
+	return ev
+}
+
 // Up brings s up as ref and returns once every service is ready.
 func (e *Engine) Up(
 	ctx context.Context,
@@ -320,7 +328,7 @@ func (e *Engine) Down(ctx context.Context, sess engine.Session, ref engine.Ref, 
 	emit := e.sink(opts.Events)
 	_, err = apply.Down(ctx, e.opts.Identity, envOf(ref), apply.Targets{Workload: target(c, "")}, apply.DownOptions{
 		Protect: e.opts.Protect, Poll: e.opts.Poll, Wait: true,
-		Events: func(a apply.Event) { emit(applyEvent(a)) },
+		Events: func(a apply.Event) { emit(removeEvent(a)) },
 	})
 	if err != nil {
 		return err
