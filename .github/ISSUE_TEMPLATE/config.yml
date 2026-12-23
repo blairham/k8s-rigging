@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/blairham/k8s-rigging/security/advisories/new
+    about: Privately, please -- especially k8s-rigging changing or removing an object or context it did not create.

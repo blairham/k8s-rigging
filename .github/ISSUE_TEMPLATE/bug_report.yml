@@ -1,0 +1,56 @@
+name: Bug report
+description: Something k8s-rigging got wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **If k8s-rigging changed or removed an object,
+        kube context or kubeconfig entry it did not create, that is a security issue**
+        -- report it privately through Security → Report a vulnerability, not
+        here.
+
+        Stack files can name hosts, registries and paths. Paste only what
+        reproduces the problem, and redact anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "The k8s-rigging version in your go.mod, `go version`, and the cluster's `kubectl version`."
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - stack schema or validation
+        - render (the Kubernetes objects it produces)
+        - build (images, registry auth)
+        - deploy or removal (something changed or left behind)
+        - cluster or vcluster
+        - scale, local ports or rigs
+        - fragments
+        - something else
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Operating system, architecture and cluster
+      description: e.g. macOS 15 arm64 / kind 0.29; Ubuntu 24.04 amd64 / EKS 1.34
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The call you made and a minimal stack file that shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: The error or log output. Redact anything private.
+      render: shell

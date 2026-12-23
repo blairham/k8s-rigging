@@ -1,0 +1,24 @@
+name: Feature request
+description: Something k8s-rigging should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like k8s-rigging to do?
+      description: The problem first, then the change you have in mind.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - the stack file
+        - render or deploy
+        - build
+        - cluster, vcluster or rigs
+        - the library API
+        - something else
+    validations:
+      required: true
