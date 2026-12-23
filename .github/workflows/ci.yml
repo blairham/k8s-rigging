@@ -26,3 +26,7 @@ jobs:
   ci:
     name: CI
     uses: blairham/.github/.github/workflows/go-ci.yml@210157d8ce8e5d3dbe4790057a401d2b060e4292 # v0.0.6
+    with:
+      # The envtest tier needs a kube-apiserver and etcd; make test-envtest
+      # fetches them and fails rather than skips without them.
+      test-command: make test-envtest

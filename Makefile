@@ -1,4 +1,8 @@
-.PHONY: all build test fmt vet tidy clean check
+.PHONY: all build test test-envtest fmt vet tidy clean check
+
+# The envtest tier runs a real kube-apiserver and etcd from these binaries.
+ENVTEST_K8S_VERSION ?= 1.38.0
+SETUP_ENVTEST ?= go run sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3
 
 all: build
 
@@ -7,6 +11,10 @@ build:
 
 test:
 	go test -race ./...
+
+# test, with the envtest tier required rather than skipped. CI runs this.
+test-envtest:
+	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path)" RIGGING_REQUIRE_ENVTEST=1 go test -race ./...
 
 fmt:
 	go tool gofumpt -w . 2>/dev/null || gofmt -w .

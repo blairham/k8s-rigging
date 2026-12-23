@@ -24,6 +24,7 @@ embedding tool can do anything the CLI does.
 | `portstore` | the per-machine record of host ports per environment: locked, atomic, never read as empty when corrupt |
 | `secret` | `Plan` decides every Secret for an environment (generated, TLS from its own CA, caller-supplied, external) with an injected clock and randomness; a `Set` never prints values |
 | `render` | `Render` (pure) turns a `stack.Spec` and a `secret.Set` into a `Plan` of units in two scopes, workload and host; `Extension` adds objects |
+| `apply` | makes a `render.Plan` real: one KEP-3659 ApplySet per scope (widen, server-side apply level by level with readiness, prune, narrow), refusing objects it did not create unless adopting; `Down` tears an environment down from the cluster alone |
 
 ## Package rules
 
@@ -33,7 +34,8 @@ embedding tool can do anything the CLI does.
 - **The import graph.** Every package is listed in `importGraph` with the in-module packages it
   may import. A new package fails the test until it is added there.
 - `identity`, `capability` and `portstore` import only the standard library. `secret`
-  and `render` add `k8s.io/api` and `k8s.io/apimachinery`, never a client.
+  and `render` add `k8s.io/api` and `k8s.io/apimachinery`, never a client; `apply` is the
+  first package that talks to a cluster.
 - **Only `command/` and `cmd/` touch the process**: no `flag`, `log` or `os/signal`, and none of
   `os`'s environment, stream, exit, working-directory or home-directory members elsewhere.
 - **No package-level `var`.** Defaults are functions and sentinel errors are constants.
@@ -47,7 +49,8 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
 | | |
 | --- | --- |
 | `make build` | `go build ./...` |
-| `make test` | `go test -race ./...` (no cluster, no docker) |
+| `make test` | `go test -race ./...` (no cluster, no docker; the envtest tier skips without its binaries) |
+| `make test-envtest` | the same, fetching the envtest binaries and failing without them, as CI does |
 | `make fmt` / `make vet` / `make tidy` | gofumpt, `go vet`, `go mod tidy` |
 
 ## Design decisions
@@ -94,8 +97,11 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
 
 ## Testing
 
-- `go test -race ./...` needs no cluster and no docker: fake the cluster with client-go's fake
-  clientset, and point `KUBECONFIG`, `HOME` and `XDG_STATE_HOME` at `t.TempDir()`. Tests never
-  touch the real kubeconfig or a real cluster.
+- `go test -race ./...` needs no cluster and no docker. Point `KUBECONFIG`, `HOME` and
+  `XDG_STATE_HOME` at `t.TempDir()`. Tests never touch the real kubeconfig or a real cluster.
+- **The envtest tier** (`apply`) runs a real kube-apiserver and etcd through `internal/kubetest`,
+  from the binaries `KUBEBUILDER_ASSETS` names; without them it skips, and with
+  `RIGGING_REQUIRE_ENVTEST` set it fails instead. There is no controller manager: a test that needs
+  a rollout, a finished Job or a removed namespace does that itself, driven by watch events.
 - New functionality comes with tests in the same pull request; a bug fix with the test that would
   have caught it.

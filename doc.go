@@ -6,5 +6,6 @@
 // its packages so far are identity (who the library acts as, and the naming
 // contract), capability (what a cluster offers), stack (loading, validating
 // and resolving a stack file), portstore (host ports per environment),
-// secret (planning Secrets) and render (the plan of objects to apply).
+// secret (planning Secrets), render (the plan of objects to apply) and
+// apply (applying a plan, and tearing an environment down).
 package rigging
