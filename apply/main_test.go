@@ -6,10 +6,8 @@ package apply_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"os"
-	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -19,7 +17,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -38,31 +35,9 @@ var server *kubetest.Server
 // TestMain starts one API server for the package's envtest tier, from the
 // binaries KUBEBUILDER_ASSETS names. Without them, those tests skip; with
 // RIGGING_REQUIRE_ENVTEST set, as CI sets it, their absence fails the run.
-func TestMain(m *testing.M) { os.Exit(runTests(m)) }
-
-func runTests(m *testing.M) int {
-	assets := os.Getenv("KUBEBUILDER_ASSETS")
-	if assets == "" {
-		if os.Getenv("RIGGING_REQUIRE_ENVTEST") != "" {
-			fmt.Fprintln(os.Stderr, "RIGGING_REQUIRE_ENVTEST is set and KUBEBUILDER_ASSETS is not")
-			return 1
-		}
-		return m.Run()
-	}
-	dir, err := os.MkdirTemp("", "kubetest-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer os.RemoveAll(dir) //nolint:errcheck // best effort
-	srv, err := kubetest.Start(context.Background(), assets, dir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer srv.Stop() //nolint:errcheck // the process is ending
-	server = srv
-	return m.Run()
+func TestMain(m *testing.M) {
+	os.Exit(kubetest.Main(m, os.Getenv("KUBEBUILDER_ASSETS"), os.Getenv("RIGGING_REQUIRE_ENVTEST") != "", os.Stderr,
+		func(s *kubetest.Server) { server = s }))
 }
 
 // cluster is one test's view of the envtest server.
@@ -168,103 +143,10 @@ func (c *cluster) get(r schema.GroupVersionResource, ns, name string) *unstructu
 	return o
 }
 
-// controller stands in for the controllers envtest does not run: it marks
-// workloads in namespace ns rolled out and Jobs complete, or failed when
-// fail says so. It is driven by watch events, not by time.
+// controller stands in for the controllers envtest does not run, in ns.
 func (c *cluster) controller(ns string, fail func(job string) bool) {
 	c.t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{}, 3)
-	c.t.Cleanup(func() {
-		cancel()
-		for range 3 {
-			<-done
-		}
-	})
-	for _, r := range []schema.GroupVersionResource{deployments(), statefulSets(), jobs()} {
-		w, err := c.dyn.Resource(r).Namespace(ns).Watch(ctx, metav1.ListOptions{})
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		go func() {
-			defer func() { done <- struct{}{} }()
-			defer w.Stop()
-			for ev := range w.ResultChan() {
-				o, ok := ev.Object.(*unstructured.Unstructured)
-				if !ok || (ev.Type != watch.Added && ev.Type != watch.Modified) {
-					continue
-				}
-				if status(o, fail) {
-					// A conflict means a newer version is on its way as another event.
-					_, _ = c.dyn.Resource(r).Namespace(ns).UpdateStatus(ctx, o, metav1.UpdateOptions{}) //nolint:errcheck // see above
-				}
-			}
-		}()
-	}
-}
-
-// status fills in what the controller would, and reports whether anything
-// changed.
-func status(o *unstructured.Unstructured, fail func(string) bool) bool {
-	if o.GetKind() == "Job" {
-		if _, found, _ := unstructured.NestedSlice(
-			o.Object,
-			"status",
-			"conditions",
-		); found { //nolint:errcheck // absent is none
-			return false
-		}
-		now := metav1.Now().UTC().Format(time.RFC3339)
-		st := map[string]any{"startTime": now}
-		if fail != nil && fail(o.GetName()) {
-			st["failed"] = int64(1)
-			st["conditions"] = []any{
-				cond("FailureTarget", "BackoffLimitExceeded", now),
-				cond("Failed", "BackoffLimitExceeded", now),
-			}
-		} else {
-			st["succeeded"] = int64(1)
-			st["completionTime"] = now
-			st["conditions"] = []any{
-				cond("SuccessCriteriaMet", "CompletionsReached", now),
-				cond("Complete", "CompletionsReached", now),
-			}
-		}
-		o.Object["status"] = st
-		return true
-	}
-	gen := o.GetGeneration()
-	if og, _, _ := unstructured.NestedInt64(
-		o.Object,
-		"status",
-		"observedGeneration",
-	); og >= gen { //nolint:errcheck // absent is zero
-		return false
-	}
-	n, found, _ := unstructured.NestedInt64(o.Object, "spec", "replicas") //nolint:errcheck // absent is one
-	if !found {
-		n = 1
-	}
-	st := map[string]any{"observedGeneration": gen, "replicas": n, "updatedReplicas": n, "readyReplicas": n}
-	if o.GetKind() == "Deployment" {
-		st["availableReplicas"] = n
-	} else {
-		st["currentReplicas"] = n
-		st["availableReplicas"] = n
-	}
-	o.Object["status"] = st
-	return true
-}
-
-func cond(typ, reason, now string) map[string]any {
-	return map[string]any{
-		"type":               typ,
-		"status":             "True",
-		"reason":             reason,
-		"message":            strings.ToLower(reason),
-		"lastTransitionTime": now,
-		"lastProbeTime":      now,
-	}
+	kubetest.Controller(c.t, c.dyn, ns, kubetest.ControllerOptions{FailJob: fail})
 }
 
 // events records apply's events.
