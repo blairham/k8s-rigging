@@ -138,13 +138,15 @@ func condition(o *unstructured.Unstructured, typ string) (cond, bool) {
 }
 
 // wait polls u's objects until all are ready, one is failed, or deadline
-// passes.
+// passes. It reports waiting only when what it waits for changes, and says
+// what the unit's pods are doing.
 func (s *scopeRun) wait(ctx context.Context, u unit, deadline time.Time) error {
 	if u.readiness == render.ReadyExists || u.readiness == "" {
 		return nil
 	}
 	wctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
+	last := ""
 	for {
 		ready, waiting, cause, err := s.check(wctx, u)
 		switch {
@@ -158,7 +160,13 @@ func (s *scopeRun) wait(ctx context.Context, u unit, deadline time.Time) error {
 			s.emit(Event{Type: EventReady, Scope: s.scope, Unit: u.name})
 			return nil
 		}
-		s.emit(Event{Type: EventWaiting, Scope: s.scope, Unit: u.name, Message: waiting})
+		if a := s.activity(wctx, u); a != "" {
+			waiting += " (" + a + ")"
+		}
+		if waiting != last {
+			s.emit(Event{Type: EventWaiting, Scope: s.scope, Unit: u.name, Message: waiting})
+			last = waiting
+		}
 		if err := sleep(wctx, s.opts.Poll); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -194,14 +202,24 @@ func (s *scopeRun) check(ctx context.Context, u unit) (ready bool, waiting strin
 // notReady builds the error, with what the unit's pods report.
 func (s *scopeRun) notReady(ctx context.Context, u unit, waiting string, cause error) error {
 	e := &NotReadyError{Scope: s.scope, Unit: u.name, Waiting: waiting, Cause: cause}
+	pods, err := s.pods(ctx, u)
+	if err != nil {
+		return errors.Join(e, &ScanError{Err: err})
+	}
+	e.Pods = PodProblems(pods)
+	return e
+}
+
+// pods lists the pods of u's service; none for a unit that is no service's.
+func (s *scopeRun) pods(ctx context.Context, u unit) ([]corev1.Pod, error) {
 	if u.service == "" || len(u.objects) == 0 {
-		return e
+		return nil, nil
 	}
 	sel := labels.SelectorFromSet(s.id.SelectorLabels(u.service)).String()
 	list, err := s.t.Dynamic.Resource(schema.GroupVersionResource{Version: "v1", Resource: "pods"}).
 		Namespace(u.objects[0].GetNamespace()).List(ctx, metav1.ListOptions{LabelSelector: sel})
 	if err != nil {
-		return errors.Join(e, &ScanError{Err: err})
+		return nil, err
 	}
 	pods := make([]corev1.Pod, 0, len(list.Items))
 	for _, item := range list.Items {
@@ -210,8 +228,31 @@ func (s *scopeRun) notReady(ctx context.Context, u unit, waiting string, cause e
 			pods = append(pods, p)
 		}
 	}
-	e.Pods = PodProblems(pods)
-	return e
+	slices.SortFunc(pods, func(a, b corev1.Pod) int { return compare(a.Name, b.Name) })
+	return pods, nil
+}
+
+// activity says what u's pods are doing while it waits: the first problem
+// PodProblems finds, else the first container still waiting and why (such
+// as ContainerCreating while its image is pulled). Empty when there is
+// nothing to say, or the pods cannot be read: a wait is not failed for
+// what is only a progress message.
+func (s *scopeRun) activity(ctx context.Context, u unit) string {
+	pods, err := s.pods(ctx, u)
+	if err != nil {
+		return ""
+	}
+	if pp := PodProblems(pods); len(pp) > 0 {
+		return pp[0].String()
+	}
+	for _, p := range pods {
+		for _, cs := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
+			if w := cs.State.Waiting; w != nil && w.Reason != "" {
+				return PodProblem{Pod: p.Name, Container: cs.Name, Reason: w.Reason, Message: w.Message}.String()
+			}
+		}
+	}
+	return ""
 }
 
 // PodProblems lists what pods report as wrong: a container waiting for a
