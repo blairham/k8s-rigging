@@ -189,18 +189,27 @@ func (m *Meta) dir() (string, error) {
 	return os.Getwd()
 }
 
-// loadStack reads and validates the stack's model. The kubernetes blocks
-// are checked by the engine.
+// loadStack reads the stack and checks it with the engine, which reports
+// the model's problems and every kubernetes block's in one error.
 func (m *Meta) loadStack() (*spec.Stack, error) {
+	s, err := m.readStack()
+	if err != nil {
+		return nil, err
+	}
+	eng, err := m.engine(&backends.Resolved{Engine: backends.Value[string]{Value: rigging.EngineName}})
+	if err != nil {
+		return nil, err
+	}
+	return s, eng.Check(m.ctx, s, nil)
+}
+
+// readStack reads the stack's files, checking nothing.
+func (m *Meta) readStack() (*spec.Stack, error) {
 	dir, err := m.dir()
 	if err != nil {
 		return nil, err
 	}
-	s, err := spec.Load(m.ctx, spec.LoadOptions{Root: os.DirFS(dir), Files: m.general.Files})
-	if err != nil {
-		return nil, err
-	}
-	return s, spec.Validate(s)
+	return spec.Load(m.ctx, spec.LoadOptions{Root: os.DirFS(dir), Files: m.general.Files})
 }
 
 // ref names the environment: -env, else the stack's name. s may be nil, in
@@ -210,7 +219,10 @@ func (m *Meta) ref(s *spec.Stack) (engine.Ref, error) {
 	if name == "" {
 		if s == nil {
 			var err error
-			if s, err = m.loadStack(); err != nil {
+			if s, err = m.readStack(); err == nil {
+				err = spec.Validate(s)
+			}
+			if err != nil {
 				return engine.Ref{}, fmt.Errorf("naming the environment from the stack (or pass -env): %w", err)
 			}
 		}
