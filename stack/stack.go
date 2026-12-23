@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+// Package stack loads a stack for k8s-rigging: stack-spec's neutral model
+// (stack.yaml, then stack.local.yaml) plus the typed kubernetes block that
+// only a Kubernetes-native engine honors.
+//
+// It is a loader and validator, not a second language. Decoding, merging and
+// validating the model are stack-spec's; this package decodes the kubernetes
+// blocks strictly, checks them against the model, and refuses every other
+// engine's block, so nothing in a stack is silently ignored. Every problem
+// is returned at once, located where the files allow.
+//
+// Nothing here touches the process: the caller passes an [fs.FS] rooted at
+// the project.
+package stack
+
+import (
+	"time"
+
+	spec "github.com/blairham/stack-spec/stack"
+	"k8s.io/apimachinery/pkg/api/resource"
+)
+
+// Stack is a loaded and validated stack.
+type Stack struct {
+	// Model is the neutral model, as stack-spec loaded it. Its engine blocks
+	// are already decoded into the fields below.
+	Model *spec.Stack
+	// Secrets are how the secrets the stack refers to are made, keyed by
+	// reference name. A reference with no entry names a Secret that must
+	// already exist.
+	Secrets map[string]SecretSource
+	// Services hold each service's Kubernetes settings, keyed by name. Every
+	// service of the model has an entry.
+	Services map[string]Service
+	// Isolation is how strongly the environment is kept apart.
+	Isolation Isolation
+}
+
+// Isolation says how strongly an environment is kept apart from others. It
+// names the intent; which mechanism provides it is the engine's choice.
+type Isolation string
+
+// The isolation levels.
+const (
+	// IsolationShared runs the environment in its own namespace of a shared
+	// cluster. It is the default.
+	IsolationShared Isolation = "shared"
+	// IsolationDedicated gives the environment a control plane of its own,
+	// such as a virtual cluster.
+	IsolationDedicated Isolation = "dedicated"
+)
+
+// WorkloadKind is the controller a service runs under.
+type WorkloadKind string
+
+// The workload kinds.
+const (
+	// Deployment is the default.
+	Deployment WorkloadKind = "Deployment"
+	// StatefulSet gives each replica a stable name and its own storage.
+	StatefulSet WorkloadKind = "StatefulSet"
+	// Job runs to completion. Another service can wait for it with the
+	// "completed" dependency condition.
+	Job WorkloadKind = "Job"
+)
+
+// Service is one service's Kubernetes settings.
+type Service struct {
+	// PodLabels are added to the service's pods.
+	PodLabels map[string]string
+	// PodAnnotations are added to the service's pods.
+	PodAnnotations map[string]string
+	// Storage sizes the service's named volumes. Nil means the engine's
+	// default.
+	Storage *Storage
+	// Job tunes a Job. Nil unless Kind is [Job].
+	Job *JobSettings
+	// Kind is the controller. Never empty after loading.
+	Kind WorkloadKind
+	// NodeGroup places the service on a group of nodes the cluster offers,
+	// by name. Empty means any node.
+	NodeGroup string
+	// Expose routes HTTP from outside the cluster to the service.
+	Expose []Expose
+}
+
+// Storage sizes a service's named volumes.
+type Storage struct {
+	// Size of each volume.
+	Size resource.Quantity
+	// Class is the StorageClass. Empty means the cluster's default.
+	Class string
+}
+
+// JobSettings tune a Job.
+type JobSettings struct {
+	// BackoffLimit is how many times a failed Job is retried. Nil means the
+	// engine's default.
+	BackoffLimit *int32
+	// ActiveDeadline bounds how long the Job may run. Zero means no bound.
+	ActiveDeadline time.Duration
+}
+
+// Expose routes HTTP requests for Host and Path to one port of a service.
+type Expose struct {
+	// Port is a port's name or container port number.
+	Port string
+	// Host is a DNS name.
+	Host string
+	// Path is a URL path prefix. Never empty after loading: it defaults to
+	// "/".
+	Path string
+}
+
+// SecretSource says how one secret is made. Exactly one field is set.
+type SecretSource struct {
+	// Generate mints a random value.
+	Generate *Generate
+	// TLS mints a certificate and key, signed by a CA of the environment.
+	TLS *TLS
+	// Env takes the value from a variable the caller supplies, by name. The
+	// library never reads the process environment itself.
+	Env string
+}
+
+// Generate mints a random value, held under the key "value".
+type Generate struct {
+	// Length of the value in characters.
+	Length int
+}
+
+// TLS mints a certificate, held under "tls.crt", "tls.key" and "ca.crt".
+type TLS struct {
+	// CommonName of the certificate. Empty means the first host.
+	CommonName string
+	// Hosts are the certificate's DNS names.
+	Hosts []string
+	// Validity is how long the certificate is valid.
+	Validity time.Duration
+}
+
+// The defaults the loader fills in.
+const (
+	DefaultGenerateLength = 32
+	DefaultTLSValidity    = 90 * 24 * time.Hour
+)
+
+// Keys returns the keys a secret made by s holds, sorted.
+func (s SecretSource) Keys() []string {
+	if s.TLS != nil {
+		return []string{"ca.crt", "tls.crt", "tls.key"}
+	}
+	return []string{"value"}
+}
