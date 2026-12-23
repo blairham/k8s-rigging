@@ -60,6 +60,7 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 | `portstore` | which host ports each environment on this machine uses, kept in one locked, atomically written file |
 | `secret` | plans every Secret an environment needs: generated values, a CA and the TLS certificates it signs, values from the caller, and checks for Secrets made elsewhere. Values are never printed, only fingerprints |
 | `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
+| `apply` | applies a plan with server-side apply as one ApplySet per scope, waits for each level to be ready, prunes what dropped out, and tears an environment down from its labels. It never touches an object it did not create unless told to adopt it |
 
 The library never touches the process: no environment reads, standard streams, exits or home
 directory. Callers pass everything in.
