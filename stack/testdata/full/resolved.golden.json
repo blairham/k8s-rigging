@@ -1,0 +1,60 @@
+{
+  "context": "rigging/alice/demo",
+  "isolation": "dedicated",
+  "levels": [
+    [
+      "db",
+      "web"
+    ],
+    [
+      "migrate"
+    ],
+    [
+      "api"
+    ]
+  ],
+  "namespace": "rigging-demo-alice",
+  "services": {
+    "api": {
+      "env": {
+        "LOG_LEVEL": "debug",
+        "SELF_NAMESPACE": "rigging-demo-alice"
+      },
+      "expose": [
+        "web.example.dev/api"
+      ],
+      "level": 2,
+      "nodeGroup": "general",
+      "ports": {
+        "http": 0
+      }
+    },
+    "db": {
+      "env": null,
+      "expose": [],
+      "level": 0,
+      "nodeGroup": "",
+      "ports": {
+        "pg": 15432
+      }
+    },
+    "migrate": {
+      "env": null,
+      "expose": [],
+      "level": 1,
+      "nodeGroup": "",
+      "ports": {}
+    },
+    "web": {
+      "env": null,
+      "expose": [
+        "web.example.dev/"
+      ],
+      "level": 0,
+      "nodeGroup": "",
+      "ports": {
+        "3000": 13000
+      }
+    }
+  }
+}

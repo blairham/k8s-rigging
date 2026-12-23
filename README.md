@@ -40,6 +40,10 @@ services:
 A block for another engine (such as `compose:`) is refused, never ignored. Every problem in a
 stack is reported at once, located by file, line and column.
 
+Environment values and exposed hosts may use three tokens: `${rigging:environment}`,
+`${rigging:owner}` and `${rigging:namespace}`. Any other `${rigging:...}` is an error; every other
+`${...}` is passed to the service untouched. Tokens never read your environment.
+
 ```go
 s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 ```
@@ -50,7 +54,8 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 |---|---|
 | `identity` | who the library acts as, and the versioned naming contract every label, namespace and context follows |
 | `capability` | typed facts about a cluster: registry, load balancers, ingress, node groups, workload identity, layering |
-| `stack` | loads and validates a stack: the model, then its `kubernetes:` blocks |
+| `stack` | loads and validates a stack: the model, then its `kubernetes:` blocks, and resolves it for one environment |
+| `portstore` | which host ports each environment on this machine uses, kept in one locked, atomically written file |
 
 The library never touches the process: no environment reads, standard streams, exits or home
 directory. Callers pass everything in.

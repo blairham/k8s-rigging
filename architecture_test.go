@@ -26,16 +26,17 @@ const module = "github.com/blairham/k8s-rigging"
 // only packages that sit below it.
 func importGraph() map[string][]string {
 	return map[string][]string{
-		".":          {"identity", "capability", "stack"},
+		".":          {"identity", "capability", "stack", "portstore"},
 		"identity":   {},
 		"capability": {},
-		"stack":      {"identity"},
+		"stack":      {"identity", "capability"},
+		"portstore":  {},
 	}
 }
 
 // stdlibOnly are the leaves: they import nothing outside the standard
 // library, so any tool can take them without the rest.
-func stdlibOnly() []string { return []string{"identity", "capability"} }
+func stdlibOnly() []string { return []string{"identity", "capability", "portstore"} }
 
 // processDirs may touch the process: the environment, standard streams,
 // exit, signals, the working and home directories.

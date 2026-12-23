@@ -62,6 +62,7 @@ func FromModel(m *spec.Stack, id identity.Identity) (*Stack, error) {
 	}
 	v := &loader{id: id, out: &Stack{
 		Model:     m,
+		Identity:  id,
 		Isolation: IsolationShared,
 		Secrets:   map[string]SecretSource{},
 		Services:  map[string]Service{},
@@ -394,8 +395,11 @@ func (l *loader) expose(b spec.Block, p string, svc spec.Service, f fileExpose) 
 	}
 	if !f.Host.Set {
 		errorf(l, b, f.Host, p+".host", "a host is required")
-	} else if errs := content.IsDNS1123Subdomain(out.Host); len(errs) > 0 {
-		errorf(l, b, f.Host, p+".host", "%q is not a DNS name", out.Host)
+	} else {
+		l.tokens(b, f.Host, p+".host")
+		if errs := content.IsDNS1123Subdomain(placeholders(out.Host)); len(errs) > 0 {
+			errorf(l, b, f.Host, p+".host", "%q is not a DNS name", out.Host)
+		}
 	}
 	if out.Path == "" {
 		out.Path = "/"
@@ -424,6 +428,11 @@ func (l *loader) crossService() {
 		kb := svc.Blocks[spec.Kubernetes]
 		for _, env := range slices.Sorted(maps.Keys(svc.Secrets)) {
 			l.secretRef(p+".secrets."+env, svc.Secrets[env])
+		}
+		for _, k := range slices.Sorted(maps.Keys(svc.Environment)) {
+			for _, msg := range tokenProblems(svc.Environment[k], l.id.Name) {
+				l.problems = append(l.problems, spec.Problem{Path: p + ".environment." + k, Message: msg})
+			}
 		}
 		for _, dep := range slices.Sorted(maps.Keys(svc.DependsOn)) {
 			target, ok := l.out.Services[dep]
