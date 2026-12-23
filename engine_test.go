@@ -235,3 +235,28 @@ func TestCheckRefusesBadKubernetesBlock(t *testing.T) {
 		t.Errorf("Check of a good stack = %v", err)
 	}
 }
+
+// TestCheckIndentsEveryProblem: several problems in the kubernetes blocks
+// each get their own indented line under the check error's heading.
+func TestCheckIndentsEveryProblem(t *testing.T) {
+	e := newEngine(t)
+	s := load(t, "name: shop\nkubernetes:\n  isolation: sometimes\nservices:\n  db:\n"+
+		"    image: example.dev/db:1\n    kubernetes: {storage: {size: 1Gi}}\n")
+	err := e.Check(t.Context(), s, nil)
+	if err == nil {
+		t.Fatal("Check accepted two bad kubernetes blocks")
+	}
+	lines := strings.Split(err.Error(), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("Check = %q, want a heading and two problems", err)
+	}
+	for _, l := range lines[1:] {
+		if !strings.HasPrefix(l, "  stack.yaml:") {
+			t.Errorf("problem line %q is not indented", l)
+		}
+	}
+	var ve *spec.ValidationError
+	if !errors.As(err, &ve) {
+		t.Error("the problems are no longer validation errors")
+	}
+}

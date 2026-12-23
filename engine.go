@@ -140,12 +140,27 @@ func (e *Engine) Check(_ context.Context, s *spec.Stack, _ engine.Session) error
 		problems = append(problems, ce.Problems...)
 	}
 	if _, err := stack.FromModel(s, e.opts.Identity, e.decoders); err != nil {
-		problems = append(problems, err)
+		problems = append(problems, splitProblems(err)...)
 	}
 	if len(problems) == 0 {
 		return nil
 	}
 	return &engine.CheckError{Engine: EngineName, Problems: problems}
+}
+
+// splitProblems gives each problem of a validation error its own error, so
+// the check error prints every problem on its own indented line. Each stays
+// a *spec.ValidationError, for callers that look for one.
+func splitProblems(err error) []error {
+	var ve *spec.ValidationError
+	if !errors.As(err, &ve) || len(ve.Problems) < 2 {
+		return []error{err}
+	}
+	out := make([]error, len(ve.Problems))
+	for i, p := range ve.Problems {
+		out[i] = &spec.ValidationError{Problems: []spec.Problem{p}}
+	}
+	return out
 }
 
 // Plan is everything Up would make, decided against the cluster without
