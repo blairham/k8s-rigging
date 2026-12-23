@@ -26,7 +26,17 @@ const module = "github.com/blairham/k8s-rigging"
 // only packages that sit below it.
 func importGraph() map[string][]string {
 	return map[string][]string{
-		".":                 {"identity", "capability", "stack", "portstore", "secret", "render", "apply"},
+		".": {
+			"identity",
+			"capability",
+			"stack",
+			"portstore",
+			"secret",
+			"render",
+			"apply",
+			"cluster",
+			"inspect",
+		},
 		"identity":          {},
 		"capability":        {},
 		"stack":             {"identity", "capability"},
@@ -35,6 +45,9 @@ func importGraph() map[string][]string {
 		"portstore":         {},
 		"apply":             {"identity", "render"},
 		"internal/kubetest": {},
+		"cluster":           {"capability"},
+		"cluster/existing":  {"cluster"},
+		"inspect":           {"identity", "apply"},
 	}
 }
 

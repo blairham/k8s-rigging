@@ -3,8 +3,8 @@
 A Go library, and in time a CLI, for running a multi-service development environment on
 Kubernetes from one declarative stack file.
 
-> **Status: pre-release.** Loading and validating a stack works; rendering and applying it do
-> not exist yet. The first release is `v0.0.0`.
+> **Status: pre-release.** The library can load a stack, bring it up on an existing cluster, read
+> it back and tear it down. The CLI does not exist yet. The first release is `v0.0.0`.
 
 ## The stack file
 
@@ -61,6 +61,10 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 | `secret` | plans every Secret an environment needs: generated values, a CA and the TLS certificates it signs, values from the caller, and checks for Secrets made elsewhere. Values are never printed, only fingerprints |
 | `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
 | `apply` | applies a plan with server-side apply as one ApplySet per scope, waits for each level to be ready, prunes what dropped out, and tears an environment down from its labels. It never touches an object it did not create unless told to adopt it |
+| `cluster` | turns a stack-spec engine session into clients, and reads the cluster's capabilities and stable ID |
+| `cluster/existing` | the provider for a cluster that already exists: one context of a kubeconfig, handed on narrowed to that context |
+| `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
+| `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
 
 The library never touches the process: no environment reads, standard streams, exits or home
 directory. Callers pass everything in.
