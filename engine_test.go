@@ -209,7 +209,21 @@ func TestUpStatusEndpointsList(t *testing.T) {
 	if i < 0 || envs[i].Health != inspect.Residue || !envs[i].Foreign {
 		t.Errorf("residue = %+v", envs)
 	}
-	for _, r := range []engine.Ref{ref, bad, {Name: "left"}} {
+	removed := &sink{}
+	if err := e.Down(t.Context(), sess, ref, engine.DownOptions{Events: removed}); err != nil {
+		t.Fatal(err)
+	}
+	pruned := false
+	for _, ev := range removed.events {
+		pruned = pruned || strings.HasPrefix(ev.Message, "pruned ")
+		if ev.Phase != engine.PhaseRemove && ev.Phase != engine.PhaseDone {
+			t.Errorf("Down event %q is in phase %q, want %q", ev.Message, ev.Phase, engine.PhaseRemove)
+		}
+	}
+	if !pruned {
+		t.Errorf("Down pruned nothing: %v", removed.events)
+	}
+	for _, r := range []engine.Ref{bad, {Name: "left"}} {
 		if err := e.Down(t.Context(), sess, r, engine.DownOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -260,3 +274,10 @@ func TestCheckIndentsEveryProblem(t *testing.T) {
 		t.Error("the problems are no longer validation errors")
 	}
 }
+
+// sink records the events it is sent.
+type sink struct {
+	events []engine.Event
+}
+
+func (s *sink) Event(e engine.Event) { s.events = append(s.events, e) }
