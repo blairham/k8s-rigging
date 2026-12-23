@@ -102,7 +102,7 @@ func (s *scopeRun) gone(
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	for {
+	for first := true; ; first = false {
 		_, err := ri.Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
 			return nil
@@ -110,7 +110,9 @@ func (s *scopeRun) gone(
 		if err != nil {
 			return wrap("waiting for the removal of", ref, err)
 		}
-		s.emit(Event{Type: EventWaiting, Scope: s.scope, Object: ref, Message: "waiting for it to be deleted"})
+		if first {
+			s.emit(Event{Type: EventWaiting, Scope: s.scope, Object: ref, Message: "waiting for it to be deleted"})
+		}
 		if err := sleep(ctx, s.opts.Poll); err != nil {
 			return wrap("waiting for the removal of", ref, err)
 		}

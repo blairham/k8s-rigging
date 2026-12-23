@@ -4,6 +4,7 @@
 package apply_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -524,5 +525,38 @@ func TestHostScope(t *testing.T) {
 	}
 	if c.get(configMaps(), hostNS, "a") != nil || c.get(secrets(), hostNS, "rigging-applyset-host") != nil {
 		t.Error("Down left the host scope")
+	}
+}
+
+// TestWaitReportsChanges: while a unit waits, a waiting event is sent only
+// when its message changes, and the message says what the unit's pods are
+// doing. With no controller the Deployment never becomes ready, so the wait
+// polls many times before the context ends it.
+func TestWaitReportsChanges(t *testing.T) {
+	c := envtest(t)
+	p, s := c.build(webOnly, identity.Env{Name: "quiet"}, capability.Capabilities{})
+	ns := p.Namespace()
+	var waiting []string
+	opts := apply.Options{Poll: fast, Events: func(e apply.Event) {
+		if e.Type != apply.EventWaiting || e.Unit != "web" {
+			return
+		}
+		if len(waiting) == 0 {
+			c.pod(ns, "web-abc", "web", "ContainerCreating")
+		}
+		waiting = append(waiting, e.Message)
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*fast)
+	defer cancel()
+	if _, err := apply.Apply(ctx, p, s, apply.Targets{Workload: c.target}, opts); err == nil {
+		t.Fatal("a Deployment with no controller became ready")
+	}
+	for i := 1; i < len(waiting); i++ {
+		if waiting[i] == waiting[i-1] {
+			t.Errorf("waiting event %d repeats %q", i, waiting[i])
+		}
+	}
+	if len(waiting) != 2 || !strings.Contains(waiting[1], "pod web-abc container main: ContainerCreating") {
+		t.Errorf("waiting = %q, want the wait, then the wait with the pod's state", waiting)
 	}
 }
