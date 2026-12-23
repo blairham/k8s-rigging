@@ -317,7 +317,7 @@ func (p *planner) externalRefs() map[string][]string {
 // fingerprint hashes a Secret's data, salted by where it lives. It changes
 // exactly when the data does.
 func fingerprint(namespace, name string, data map[string][]byte) string {
-	parts := make([][]byte, 0, 2+2*len(data))
+	parts := make([][]byte, 0, len(data))
 	parts = append(parts, []byte(namespace), []byte(name))
 	for _, k := range slices.Sorted(maps.Keys(data)) {
 		parts = append(parts, []byte(k), data[k])

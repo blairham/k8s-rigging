@@ -241,8 +241,8 @@ func seconds(d time.Duration) int32 {
 }
 
 func portRef(p string) intstr.IntOrString {
-	if n, err := strconv.Atoi(p); err == nil {
-		return intstr.FromInt32(int32(n)) //nolint:gosec // a validated port
+	if n, err := strconv.ParseInt(p, 10, 32); err == nil {
+		return intstr.FromInt32(int32(n))
 	}
 	return intstr.FromString(p)
 }
