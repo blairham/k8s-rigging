@@ -20,7 +20,8 @@ embedding tool can do anything the CLI does.
 | --- | --- |
 | `identity` | the `Identity` value (`Default()` is a function) and the versioned naming contract, pinned by `identity/testdata/contract-v1.golden` |
 | `capability` | `Capabilities`: typed facts about a cluster, never guessed from a context name |
-| `stack` | loads `stack.yaml` with stack-spec, then decodes and validates the `kubernetes:` blocks |
+| `stack` | loads `stack.yaml` with stack-spec, then decodes and validates the `kubernetes:` blocks; `Resolve` (pure) turns a stack into a `Spec` for one environment on one cluster |
+| `portstore` | the per-machine record of host ports per environment: locked, atomic, never read as empty when corrupt |
 
 ## Package rules
 
@@ -29,7 +30,7 @@ embedding tool can do anything the CLI does.
 
 - **The import graph.** Every package is listed in `importGraph` with the in-module packages it
   may import. A new package fails the test until it is added there.
-- `identity` and `capability` import only the standard library.
+- `identity`, `capability` and `portstore` import only the standard library.
 - **Only `command/` and `cmd/` touch the process**: no `flag`, `log` or `os/signal`, and none of
   `os`'s environment, stream, exit, working-directory or home-directory members elsewhere.
 - **No package-level `var`.** Defaults are functions and sentinel errors are constants.

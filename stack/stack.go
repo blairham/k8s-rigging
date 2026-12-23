@@ -20,6 +20,8 @@ import (
 
 	spec "github.com/blairham/stack-spec/stack"
 	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/blairham/k8s-rigging/identity"
 )
 
 // Stack is a loaded and validated stack.
@@ -27,6 +29,9 @@ type Stack struct {
 	// Model is the neutral model, as stack-spec loaded it. Its engine blocks
 	// are already decoded into the fields below.
 	Model *spec.Stack
+	// Identity is who loaded the stack: it reserves label keys and names the
+	// tokens the stack may use.
+	Identity identity.Identity
 	// Secrets are how the secrets the stack refers to are made, keyed by
 	// reference name. A reference with no entry names a Secret that must
 	// already exist.

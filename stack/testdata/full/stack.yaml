@@ -14,7 +14,7 @@ kubernetes:
 services:
   db:
     image: postgres:17
-    ports: [{container: 5432, name: pg}]
+    ports: [{container: 5432, name: pg, host: 5432}]
     volumes:
       - {type: volume, source: data, target: /var/lib/postgresql/data}
     secrets:
@@ -33,6 +33,9 @@ services:
       job: {backoffLimit: 2, activeDeadline: 10m}
   api:
     build: {context: api}
+    environment:
+      SELF_NAMESPACE: ${rigging:namespace}
+      LOG_LEVEL: debug
     ports: [{container: 8080, name: http}]
     dependsOn:
       migrate: {condition: completed}
