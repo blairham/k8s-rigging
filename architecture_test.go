@@ -48,6 +48,8 @@ func importGraph() map[string][]string {
 		"cluster":           {"capability"},
 		"cluster/existing":  {"cluster"},
 		"inspect":           {"identity", "apply"},
+		"command":           {".", "cluster/existing", "identity", "inspect", "render"},
+		"cmd/k8s-rigging":   {"command"},
 	}
 }
 
@@ -172,7 +174,9 @@ func violations(src *pkgSource, graph map[string][]string) []string {
 			}
 		}
 		for _, decl := range f.Decls {
-			if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
+			// A main package may hold the version the release build stamps
+			// with -ldflags -X, which needs a var.
+			if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.VAR && !strings.HasPrefix(src.dir, "cmd/") {
 				for _, spec := range g.Specs {
 					vs, ok := spec.(*ast.ValueSpec)
 					if !ok {

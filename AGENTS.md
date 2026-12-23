@@ -29,6 +29,7 @@ embedding tool can do anything the CLI does.
 | `cluster/existing` | the `existing` provider: one context of a kubeconfig, narrowed to that context, never read from a default location |
 | `inspect` | reads environments back by their labels alone: `List`, `Describe`, a health per environment and a state per service |
 | `rigging` (root) | `Engine`, stack-spec's engine contract on top of all of the above, run against stack-spec's conformance suite; `Plan` and `List` besides |
+| `command`, `cmd/k8s-rigging` | the CLI: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe`, `version`; the backend comes from `backends.yaml` and flags through stack-spec's `backends` package |
 
 ## Package rules
 
@@ -42,7 +43,9 @@ embedding tool can do anything the CLI does.
   `inspect` and the root talk to a cluster, only through clients built from an engine session.
 - **Only `command/` and `cmd/` touch the process**: no `flag`, `log` or `os/signal`, and none of
   `os`'s environment, stream, exit, working-directory or home-directory members elsewhere.
-- **No package-level `var`.** Defaults are functions and sentinel errors are constants.
+- **No package-level `var`.** Defaults are functions and sentinel errors are constants. The one
+  exception is a main package under `cmd/`, for the version the release build stamps with
+  `-ldflags -X`.
 
 A change to any name the naming contract derives (labels, annotations, namespaces, contexts,
 ApplySet parents, hashes) breaks running environments: bump `identity.ContractVersion` and
@@ -55,6 +58,7 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
 | `make build` | `go build ./...` |
 | `make test` | `go test -race ./...` (no cluster, no docker; the envtest tier skips without its binaries) |
 | `make test-envtest` | the same, fetching the envtest binaries and failing without them, as CI does |
+| `make docs` | regenerate `docs/cli.md` from the commands' help |
 | `make fmt` / `make vet` / `make tidy` | gofumpt, `go vet`, `go mod tidy` |
 
 ## Design decisions
@@ -91,10 +95,10 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
   report as `CI / <job>`.
 - `pr-title.yml` requires a Conventional Commit title: it is the changelog entry and the bump.
 - Releases are release-please's (`release-please.yml`): merging its `chore(main): release X.Y.Z`
-  pull request tags and calls `release.yml`, which runs `go-release.yml`. Until the CLI lands,
-  nothing is built: the release is the tagged source archive, a signed `checksums.txt` and
-  provenance. The first release is `v0.0.0`. When the CLI lands it ships as a bottled Homebrew
-  formula in `blairham/homebrew-tap`, like the other tools.
+  pull request tags and calls `release.yml`, which runs `go-release.yml`. GoReleaser builds the CLI
+  for linux and darwin and ships it as a bottled Homebrew formula in `blairham/homebrew-tap`
+  (`homebrew_bottles:`, from the `blairham/goreleaser` fork that `release.yml` selects with
+  `goreleaser-ref`), with a signed `checksums.txt` and provenance. The first release is `v0.0.0`.
 - The repository needs the same settings as the other release-please repos: the
   `RELEASE_APP_CLIENT_ID` variable, the `RELEASE_APP_PRIVATE_KEY` secret, private vulnerability
   reporting, and a `main` ruleset requiring the CI, CodeQL and PR title checks.
@@ -103,11 +107,16 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
 
 - `go test -race ./...` needs no cluster and no docker. Point `KUBECONFIG`, `HOME` and
   `XDG_STATE_HOME` at `t.TempDir()`. Tests never touch the real kubeconfig or a real cluster.
-- **The envtest tier** (`apply`, and the root package's engine and conformance tests) runs a real
-  kube-apiserver and etcd through `internal/kubetest`, from the binaries `KUBEBUILDER_ASSETS` names; without them it skips, and with
-  `RIGGING_REQUIRE_ENVTEST` set it fails instead. There is no controller manager: a test that needs
+- **The envtest tier** (`apply`, the root package's engine and conformance tests, and `command`'s
+  lifecycle test) runs a real kube-apiserver and etcd through `internal/kubetest`, from the binaries
+  `KUBEBUILDER_ASSETS` names; without them it skips, and with `RIGGING_REQUIRE_ENVTEST` set it fails
+  instead. There is no controller manager: a test that needs
   a rollout, a finished Job or a removed namespace uses `kubetest.Controller`, driven by watch events.
   With no kubelet there are no pods, so the conformance suite's kill and logs act on none and exec is
   left out.
+- **The CLI's help and docs are checked.** `TestHelpListsEveryOption` fails when an option is not in
+  its command's help as a whole token, and `TestCLIReferenceIsCurrent` when `docs/cli.md` is stale
+  (`make docs`); `TestHelpCheckCanFail` and `TestReferenceCheckCanFail` show each check firing.
+  `TestLifecycle` drives every cluster command through the command line on the envtest tier.
 - New functionality comes with tests in the same pull request; a bug fix with the test that would
   have caught it.

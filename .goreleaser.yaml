@@ -3,31 +3,59 @@ version: 2
 # GoReleaser configuration for k8s-rigging
 # See: https://goreleaser.com
 #
-# k8s-rigging is a library: consumers `go get` it by tag, and the Go checksum
-# database already pins what each tag contains. Nothing is built. What a
-# release adds is a GitHub release carrying the tagged source, a signed
-# checksums.txt over it, and build provenance (attached by release.yml), so
-# the tree a tag names can be verified without trusting this repository.
+# k8s-rigging is a library and a CLI. Library consumers `go get` it by tag;
+# the release builds the k8s-rigging binary, ships it as a bottled Homebrew
+# formula, and signs checksums.txt over every archive. release.yml attaches
+# build provenance.
 project_name: k8s-rigging
 
 builds:
-  - skip: true
+  - id: k8s-rigging
+    binary: k8s-rigging
+    main: ./cmd/k8s-rigging
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
 
-# No binary archives — only the source one below.
-archives: []
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    # OS and Arch as uname prints them.
+    name_template: >-
+      {{ .ProjectName }}_ {{- title .Os }}_ {{- if eq .Arch "amd64" }}x86_64 {{- else }}{{ .Arch }}{{ end }}
 
-source:
-  enabled: true
-  name_template: '{{ .ProjectName }}-{{ .Version }}'
-  format: tar.gz
+# macOS signing and notarization, gated on isEnvSet so a release still
+# succeeds unsigned while the secrets are absent.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids:
+        - k8s-rigging
+      sign:
+        certificate: "{{.Env.MACOS_SIGN_P12}}"
+        password: "{{.Env.MACOS_SIGN_PASSWORD}}"
+      notarize:
+        issuer_id: "{{.Env.MACOS_NOTARY_ISSUER_ID}}"
+        key_id: "{{.Env.MACOS_NOTARY_KEY_ID}}"
+        key: "{{.Env.MACOS_NOTARY_KEY}}"
+        wait: true
 
 checksum:
   name_template: 'checksums.txt'
 
 # Keyless cosign signatures, from the release workflow's own GitHub identity:
 # no key to store or leak, and the certificate names the exact workflow and tag
-# that produced the release. Signing checksums.txt covers the source archive,
-# since it lists its digest. See SECURITY.md for how to verify.
+# that produced the release. Signing checksums.txt covers every archive, since
+# it lists their digests. See SECURITY.md for how to verify.
 signs:
   - cmd: cosign
     signature: "${artifact}.sigstore.json"
@@ -38,18 +66,46 @@ signs:
       - "--yes"
     artifacts: checksum
 
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
 # The notes are the tag's CHANGELOG.md section, passed by release.yml with
 # --release-notes, which replaces the generated commit list. Do not set
-# `changelog.disable`: it skips the stage that reads --release-notes too
-# (tuikit v0.0.18 went out with empty notes because of it).
+# `changelog.disable`: it skips the stage that reads --release-notes too.
+
+# A formula, not a cask: it builds from the source archive below
+# (`brew install -s`) and pours bottles made from the release's darwin and
+# linux binaries. homebrew_bottles comes from blairham/goreleaser
+# (goreleaser/goreleaser#7342), which release.yml selects with goreleaser-ref;
+# official GoReleaser rejects this key.
+homebrew_bottles:
+  - name: k8s-rigging
+    ids:
+      - k8s-rigging
+    repository:
+      owner: blairham
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/blairham/k8s-rigging
+    description: Run a multi-service development environment on Kubernetes from one stack file
+    license: Apache-2.0
+    # A prerelease does not move the formula.
+    skip_upload: auto
+    bottles:
+      github_packages: blairham/k8s-rigging
+    test: |
+      system "#{bin}/k8s-rigging", "version"
+
+# The tarball the formula's `url` points at, for building from source.
+source:
+  enabled: true
 
 release:
   draft: false
   replace_existing_draft: true
   # No target_commitish: the tag already exists, and naming a commit makes
-  # GitHub treat the release as a ref write. When the release range touches
-  # .github/workflows, that needs the workflows permission GITHUB_TOKEN
-  # cannot have, and creating the release fails with a 403.
+  # GitHub treat the release as a ref write, which needs the workflows
+  # permission GITHUB_TOKEN cannot have when the range touches workflows.
   prerelease: auto
   mode: replace
   footer: |

@@ -55,6 +55,12 @@ func NewClients(cfg *rest.Config) (*Clients, error) {
 	if cfg.QPS == 0 {
 		cfg.QPS, cfg.Burst = defaultQPS, defaultBurst
 	}
+	// client-go would otherwise log the API server's warnings to standard
+	// error, and the library never writes to the process's streams. A
+	// caller that wants them sets its own handler.
+	if cfg.WarningHandler == nil && cfg.WarningHandlerWithContext == nil {
+		cfg.WarningHandler = rest.NoWarnings{}
+	}
 	kube, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err

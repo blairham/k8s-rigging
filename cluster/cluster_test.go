@@ -5,6 +5,7 @@ package cluster
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"github.com/blairham/stack-spec/engine"
@@ -13,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 
 	"github.com/blairham/k8s-rigging/capability"
 )
@@ -86,5 +88,30 @@ func TestSessionAnswersFirst(t *testing.T) {
 		if caps.IngressClass != tt.class || id != tt.id {
 			t.Errorf("%s: class %q, id %q", tt.name, caps.IngressClass, id)
 		}
+	}
+}
+
+// TestNewClientsKeepsOffTheStreams: the clients drop the API server's
+// warnings, which client-go would log to standard error, unless the caller
+// chose a handler, and the caller's config is left as it was.
+func TestNewClientsKeepsOffTheStreams(t *testing.T) {
+	cfg := &rest.Config{Host: "https://example.dev"}
+	c, err := NewClients(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Config.WarningHandler.(rest.NoWarnings); !ok || c.Config.QPS != defaultQPS {
+		t.Errorf("handler %T, QPS %v", c.Config.WarningHandler, c.Config.QPS)
+	}
+	if cfg.WarningHandler != nil || cfg.QPS != 0 {
+		t.Error("the caller's config was changed")
+	}
+	own := rest.NewWarningWriter(io.Discard, rest.WarningWriterOptions{})
+	c, err = NewClients(&rest.Config{Host: "https://example.dev", WarningHandler: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Config.WarningHandler != own {
+		t.Error("the caller's handler was replaced")
 	}
 }
