@@ -149,6 +149,10 @@ func (id Identity) ContextName(env Env) string {
 	return id.Name + "/" + sanitize(env.Name)
 }
 
+// CASecretName is the Secret holding the certificate authority that signs
+// an environment's generated TLS certificates, in its namespace.
+func (id Identity) CASecretName() string { return id.Name + "-ca" }
+
 // ApplySetParentName returns the name of the Secret that is the ApplySet
 // parent of a scope. A workload scope's parent lives in the environment's
 // namespace; a host scope's lives on the host, so it outlives the layered

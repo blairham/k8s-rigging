@@ -1,0 +1,38 @@
+apiVersion: v1alpha1
+name: blog
+services:
+  web:
+    image: example.dev/blog/web:2
+    replicas: 2
+    entrypoint: [/bin/web]
+    command: [--listen, ":8080"]
+    ports:
+      - {container: 8080, name: http}
+      - {container: 9090}
+      - {container: 5353, protocol: udp}
+    environment:
+      MODE: production
+      SELF: ${rigging:environment}
+    secrets:
+      API_KEY: {ref: blog-keys, key: api}
+      CERT_FILE: {ref: blog-keys, key: cert, file: /etc/blog/cert.pem}
+    volumes:
+      - {type: tmpfs, target: /tmp}
+      - {type: volume, source: cache, target: /var/cache/blog, readOnly: true}
+    readiness:
+      http: {port: http, path: /healthz}
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      startPeriod: 10s
+    resources: {cpuRequest: 250m, memoryRequest: 128Mi, memoryLimit: 256Mi}
+    kubernetes:
+      nodeGroup: gpu
+      podLabels: {tier: frontend}
+      podAnnotations: {example.dev/owner: blog-team}
+  worker:
+    image: example.dev/blog/worker:2
+    dependsOn:
+      web: {condition: ready}
+    readiness:
+      exec: [/bin/check]

@@ -47,6 +47,7 @@ func renderContract(id identity.Identity) string {
 	fmt.Fprintf(&b, "  annotation owned-namespace %s\n", id.OwnedNamespaceAnnotation())
 	fmt.Fprintf(&b, "  selector web %v\n", sorted(id.SelectorLabels("web")))
 	fmt.Fprintf(&b, "  applyset tooling %s\n", id.ApplySetTooling())
+	fmt.Fprintf(&b, "  ca secret %s\n", id.CASecretName())
 	for _, scope := range []identity.Scope{identity.ScopeWorkload, identity.ScopeHost} {
 		parent := id.ApplySetParentName(scope)
 		fmt.Fprintf(&b, "  applyset %s parent=%s id(ns=demo)=%s\n", scope, parent, id.ApplySetID(parent, "demo"))

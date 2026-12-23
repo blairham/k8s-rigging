@@ -1,0 +1,485 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package render
+
+import (
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	spec "github.com/blairham/stack-spec/stack"
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/blairham/k8s-rigging/identity"
+	"github.com/blairham/k8s-rigging/secret"
+	"github.com/blairham/k8s-rigging/stack"
+)
+
+// The defaults render fills in. They are part of the plan's contract: a
+// change rolls running pods.
+const (
+	defaultTimeout     = 5 * time.Minute
+	defaultJobTimeout  = 10 * time.Minute
+	jobTimeoutMargin   = time.Minute
+	defaultStorageSize = "1Gi"
+)
+
+// svcRender is one service being rendered.
+type svcRender struct {
+	r       *renderer
+	labels  map[string]string
+	path    string
+	volumes []corev1.Volume
+	mounts  []corev1.VolumeMount
+	claims  []corev1.PersistentVolumeClaim
+	pvcs    []runtime.Object
+	secrets []string
+	svc     stack.ResolvedService
+}
+
+// service renders one service's unit, or returns nil after recording why
+// it cannot.
+func (r *renderer) service(svc stack.ResolvedService) *Unit {
+	s := &svcRender{r: r, svc: svc, path: "services." + svc.Name}
+	s.labels = r.id.Labels(r.spec.Env)
+	s.labels[r.id.ServiceLabel()] = svc.Name
+	s.labels[r.id.LevelLabel()] = strconv.Itoa(svc.Level)
+	before := len(r.problems)
+
+	container := s.container()
+	pod := s.podTemplate(container)
+	var objs []runtime.Object
+	objs = append(objs, s.pvcs...)
+	if svcObj := s.serviceObject(); svcObj != nil {
+		objs = append(objs, svcObj)
+	}
+	u := &Unit{name: svc.Name, service: svc.Name, level: svc.Level, timeout: defaultTimeout}
+	switch svc.Settings.Kind {
+	case stack.StatefulSet:
+		objs = append(objs, s.statefulSet(pod))
+		u.readiness = ReadyRollout
+	case stack.Job:
+		objs = append(objs, s.job(pod))
+		u.readiness, u.rerunnable = ReadyComplete, true
+		u.timeout = defaultJobTimeout
+		if js := svc.Settings.Job; js != nil && js.ActiveDeadline > 0 {
+			u.timeout = js.ActiveDeadline + jobTimeoutMargin
+		}
+	default:
+		objs = append(objs, s.deployment(pod))
+		u.readiness = ReadyRollout
+	}
+	if ing := s.ingress(); ing != nil {
+		objs = append(objs, ing)
+	}
+	if len(r.problems) > before {
+		return nil
+	}
+	for _, o := range objs {
+		uo, err := toUnstructured(o)
+		if err != nil {
+			r.errorf(s.path, "%v", err)
+			return nil
+		}
+		u.objects = append(u.objects, uo)
+	}
+	return u
+}
+
+func (s *svcRender) meta(name string) metav1.ObjectMeta {
+	return metav1.ObjectMeta{Name: name, Namespace: s.r.spec.Namespace, Labels: maps.Clone(s.labels)}
+}
+
+func (s *svcRender) container() corev1.Container {
+	m := s.svc.Model
+	c := corev1.Container{
+		Name:            s.svc.Name,
+		Image:           s.r.image(s.svc),
+		ImagePullPolicy: corev1.PullIfNotPresent,
+		Command:         slices.Clone(m.Entrypoint),
+		Args:            slices.Clone(m.Command),
+	}
+	if c.Image == "" {
+		s.r.errorf(s.path+".build", "no image was built for the service")
+	}
+	for _, k := range slices.Sorted(maps.Keys(s.svc.Environment)) {
+		c.Env = append(c.Env, corev1.EnvVar{Name: k, Value: s.svc.Environment[k]})
+	}
+	s.secretRefs(&c)
+	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	for _, p := range s.svc.Ports {
+		c.Ports = append(c.Ports, corev1.ContainerPort{
+			Name:          p.Port.Name,
+			ContainerPort: int32(p.Port.Container),
+			Protocol:      protocol(p.Port), //nolint:gosec // a validated port
+		})
+	}
+	c.Resources = s.resources()
+	c.ReadinessProbe = s.probe()
+	s.storage()
+	c.VolumeMounts = s.mounts
+	return c
+}
+
+func protocol(p spec.Port) corev1.Protocol {
+	if p.Protocol == spec.UDP {
+		return corev1.ProtocolUDP
+	}
+	return corev1.ProtocolTCP
+}
+
+// secretRefs wires each secret reference in as a variable or a file.
+func (s *svcRender) secretRefs(c *corev1.Container) {
+	refs := s.svc.Model.Secrets
+	for _, name := range slices.Sorted(maps.Keys(refs)) {
+		ref := refs[name]
+		p := s.path + ".secrets." + name
+		info, known := s.planned(ref.Ref)
+		if !known {
+			s.r.errorf(p, "secret %q is not in the secret plan", ref.Ref)
+			continue
+		}
+		if !slices.Contains(s.secrets, ref.Ref) {
+			s.secrets = append(s.secrets, ref.Ref)
+		}
+		key := ref.Key
+		if key == "" && ref.File == "" {
+			if len(info.Keys) != 1 {
+				s.r.errorf(p, "secret %q holds %s: say which key", ref.Ref, strings.Join(info.Keys, ", "))
+				continue
+			}
+			key = info.Keys[0]
+		}
+		if ref.File == "" {
+			c.Env = append(c.Env, corev1.EnvVar{Name: name, ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: ref.Ref}, Key: key},
+			}})
+			continue
+		}
+		vol := "secret-" + strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+		src := &corev1.SecretVolumeSource{SecretName: ref.Ref}
+		mount := corev1.VolumeMount{Name: vol, MountPath: ref.File, ReadOnly: true}
+		if key != "" {
+			src.Items = []corev1.KeyToPath{{Key: key, Path: path.Base(ref.File)}}
+			mount.SubPath = path.Base(ref.File)
+		}
+		s.volumes = append(s.volumes, corev1.Volume{Name: vol, VolumeSource: corev1.VolumeSource{Secret: src}})
+		s.mounts = append(s.mounts, mount)
+	}
+}
+
+func (s *svcRender) planned(name string) (secret.Info, bool) {
+	if s.r.in.Secrets == nil {
+		return secret.Info{}, false
+	}
+	return s.r.in.Secrets.Get(name)
+}
+
+func (s *svcRender) resources() corev1.ResourceRequirements {
+	var out corev1.ResourceRequirements
+	res := s.svc.Model.Resources
+	if res == nil {
+		return out
+	}
+	set := func(list *corev1.ResourceList, name corev1.ResourceName, v, field string) {
+		if v == "" {
+			return
+		}
+		q, err := resource.ParseQuantity(v)
+		if err != nil {
+			s.r.errorf(s.path+".resources."+field, "%q is not a quantity", v)
+			return
+		}
+		if *list == nil {
+			*list = corev1.ResourceList{}
+		}
+		(*list)[name] = q
+	}
+	set(&out.Requests, corev1.ResourceCPU, res.CPURequest, "cpuRequest")
+	set(&out.Requests, corev1.ResourceMemory, res.MemoryRequest, "memoryRequest")
+	set(&out.Limits, corev1.ResourceCPU, res.CPULimit, "cpuLimit")
+	set(&out.Limits, corev1.ResourceMemory, res.MemoryLimit, "memoryLimit")
+	return out
+}
+
+func (s *svcRender) probe() *corev1.Probe {
+	rd := s.svc.Model.Readiness
+	if rd == nil {
+		return nil
+	}
+	p := &corev1.Probe{
+		PeriodSeconds:       seconds(rd.Interval),
+		TimeoutSeconds:      seconds(rd.Timeout),
+		FailureThreshold:    int32(rd.Retries), //nolint:gosec // validated small
+		InitialDelaySeconds: seconds(rd.StartPeriod),
+	}
+	switch {
+	case rd.HTTP != nil:
+		p.HTTPGet = &corev1.HTTPGetAction{Path: rd.HTTP.Path, Port: portRef(rd.HTTP.Port)}
+	case rd.TCP != nil:
+		p.TCPSocket = &corev1.TCPSocketAction{Port: portRef(rd.TCP.Port)}
+	default:
+		p.Exec = &corev1.ExecAction{Command: slices.Clone(rd.Exec)}
+	}
+	return p
+}
+
+func seconds(d time.Duration) int32 {
+	return int32(d / time.Second) //nolint:gosec // durations in a stack are small
+}
+
+func portRef(p string) intstr.IntOrString {
+	if n, err := strconv.ParseInt(p, 10, 32); err == nil {
+		return intstr.FromInt32(int32(n))
+	}
+	return intstr.FromString(p)
+}
+
+// storage turns the service's volumes into pod volumes and claims.
+func (s *svcRender) storage() {
+	size := resource.MustParse(defaultStorageSize)
+	var class *string
+	if st := s.svc.Settings.Storage; st != nil {
+		size = st.Size
+		if st.Class != "" {
+			class = &st.Class
+		}
+	}
+	for i, v := range s.svc.Model.Volumes {
+		p := fmt.Sprintf("%s.volumes[%d]", s.path, i)
+		var name string
+		switch v.Type {
+		case spec.VolumeNamed:
+			claim := corev1.PersistentVolumeClaim{
+				ObjectMeta: s.meta(v.Source),
+				Spec: corev1.PersistentVolumeClaimSpec{
+					AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+					StorageClassName: class,
+					Resources:        corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: size}},
+				},
+			}
+			name = v.Source
+			if s.svc.Settings.Kind == stack.StatefulSet {
+				claim.Namespace = ""
+				s.claims = append(s.claims, claim)
+			} else {
+				claim.Name = s.svc.Name + "-" + v.Source
+				claim.TypeMeta = metav1.TypeMeta{APIVersion: "v1", Kind: "PersistentVolumeClaim"}
+				s.pvcs = append(s.pvcs, &claim)
+				s.volumes = append(s.volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim.Name},
+				}})
+			}
+		case spec.VolumeTemp:
+			name = "tmp-" + strconv.Itoa(i)
+			s.volumes = append(s.volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory},
+			}})
+		default:
+			s.r.errorf(p, "a %s volume cannot be honored: a cluster has no path on the developer's machine", v.Type)
+			continue
+		}
+		s.mounts = append(s.mounts, corev1.VolumeMount{Name: name, MountPath: v.Target, ReadOnly: v.ReadOnly})
+	}
+}
+
+// podTemplate builds the pod, with the content hash that rolls it exactly
+// when a secret it uses changes.
+func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
+	id := s.r.id
+	labels := maps.Clone(s.svc.Settings.PodLabels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	maps.Copy(labels, s.labels)
+	delete(labels, id.LevelLabel()) // a new level must not roll pods
+	maps.Copy(labels, id.SelectorLabels(s.svc.Name))
+	annotations := maps.Clone(s.svc.Settings.PodAnnotations)
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations[id.ContentHashAnnotation()] = s.contentHash()
+	off := false
+	podSpec := corev1.PodSpec{
+		Containers:         []corev1.Container{c},
+		Volumes:            s.volumes,
+		EnableServiceLinks: &off,
+	}
+	if g := s.svc.NodeGroup; g != nil {
+		podSpec.NodeSelector = maps.Clone(g.Labels)
+		for _, t := range g.Taints {
+			podSpec.Tolerations = append(podSpec.Tolerations, toleration(t))
+		}
+	}
+	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: annotations}, Spec: podSpec}
+}
+
+func (s *svcRender) contentHash() string {
+	parts := make([][]byte, 0, 2*len(s.secrets))
+	slices.Sort(s.secrets)
+	for _, name := range s.secrets {
+		info, _ := s.planned(name)
+		parts = append(parts, []byte(name), []byte(info.Fingerprint))
+	}
+	return identity.Hash(parts...)
+}
+
+// toleration reads "key=value:Effect" or "key:Effect".
+func toleration(taint string) corev1.Toleration {
+	kv, effect, _ := strings.Cut(taint, ":")
+	key, value, hasValue := strings.Cut(kv, "=")
+	t := corev1.Toleration{Key: key, Effect: corev1.TaintEffect(effect), Operator: corev1.TolerationOpExists}
+	if hasValue {
+		t.Operator, t.Value = corev1.TolerationOpEqual, value
+	}
+	return t
+}
+
+func (s *svcRender) replicas() *int32 {
+	n := int32(1)
+	if s.svc.Model.Replicas != nil {
+		n = int32(*s.svc.Model.Replicas) //nolint:gosec // validated non-negative
+	}
+	return &n
+}
+
+func (s *svcRender) deployment(pod corev1.PodTemplateSpec) runtime.Object {
+	return &appsv1.Deployment{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+		ObjectMeta: s.meta(s.svc.Name),
+		Spec: appsv1.DeploymentSpec{
+			Replicas: s.replicas(),
+			Selector: &metav1.LabelSelector{MatchLabels: s.r.id.SelectorLabels(s.svc.Name)},
+			Template: pod,
+		},
+	}
+}
+
+func (s *svcRender) statefulSet(pod corev1.PodTemplateSpec) runtime.Object {
+	return &appsv1.StatefulSet{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},
+		ObjectMeta: s.meta(s.svc.Name),
+		Spec: appsv1.StatefulSetSpec{
+			Replicas:             s.replicas(),
+			Selector:             &metav1.LabelSelector{MatchLabels: s.r.id.SelectorLabels(s.svc.Name)},
+			Template:             pod,
+			ServiceName:          s.svc.Name,
+			PodManagementPolicy:  appsv1.ParallelPodManagement,
+			VolumeClaimTemplates: s.claims,
+			// Nothing outlives teardown, and a scale-down frees its storage.
+			PersistentVolumeClaimRetentionPolicy: &appsv1.StatefulSetPersistentVolumeClaimRetentionPolicy{
+				WhenDeleted: appsv1.DeletePersistentVolumeClaimRetentionPolicyType,
+				WhenScaled:  appsv1.DeletePersistentVolumeClaimRetentionPolicyType,
+			},
+		},
+	}
+}
+
+func (s *svcRender) job(pod corev1.PodTemplateSpec) runtime.Object {
+	pod.Spec.RestartPolicy = corev1.RestartPolicyNever
+	j := &batchv1.Job{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "batch/v1", Kind: "Job"},
+		ObjectMeta: s.meta(s.svc.Name),
+		Spec:       batchv1.JobSpec{Template: pod},
+	}
+	if js := s.svc.Settings.Job; js != nil {
+		j.Spec.BackoffLimit = js.BackoffLimit
+		if js.ActiveDeadline > 0 {
+			d := int64(js.ActiveDeadline / time.Second)
+			j.Spec.ActiveDeadlineSeconds = &d
+		}
+	}
+	return j
+}
+
+// serviceObject is the Service in front of the pods: headless for a
+// StatefulSet, so each replica keeps a stable name. Nil without ports.
+func (s *svcRender) serviceObject() runtime.Object {
+	if len(s.svc.Ports) == 0 {
+		return nil
+	}
+	svc := &corev1.Service{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Service"},
+		ObjectMeta: s.meta(s.svc.Name),
+		Spec:       corev1.ServiceSpec{Selector: s.r.id.SelectorLabels(s.svc.Name)},
+	}
+	if s.svc.Settings.Kind == stack.StatefulSet {
+		svc.Spec.ClusterIP = corev1.ClusterIPNone
+		svc.Spec.PublishNotReadyAddresses = true
+	}
+	for _, p := range s.svc.Ports {
+		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{
+			Name:       servicePortName(p.Port),
+			Port:       int32(p.Port.Container),                   //nolint:gosec // a validated port
+			TargetPort: intstr.FromInt32(int32(p.Port.Container)), //nolint:gosec // a validated port
+			Protocol:   protocol(p.Port),
+		})
+	}
+	return svc
+}
+
+func servicePortName(p spec.Port) string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return strings.ToLower(string(protocol(p))) + "-" + strconv.Itoa(p.Container)
+}
+
+// ingress routes the service's exposed hosts, with TLS from the secret
+// whose hosts cover each one.
+func (s *svcRender) ingress() runtime.Object {
+	if len(s.svc.Expose) == 0 {
+		return nil
+	}
+	class := s.r.spec.Capabilities.IngressClass
+	ing := &networkingv1.Ingress{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: "Ingress"},
+		ObjectMeta: s.meta(s.svc.Name),
+		Spec:       networkingv1.IngressSpec{IngressClassName: &class},
+	}
+	prefix := networkingv1.PathTypePrefix
+	tls := map[string][]string{} // secret -> hosts
+	for _, e := range s.svc.Expose {
+		backend := networkingv1.IngressServiceBackend{Name: s.svc.Name}
+		for _, p := range s.svc.Ports {
+			if p.Port.Name == e.Port || strconv.Itoa(p.Port.Container) == e.Port {
+				backend.Port = networkingv1.ServiceBackendPort{Name: servicePortName(p.Port)}
+			}
+		}
+		route := networkingv1.HTTPIngressPath{
+			Path:     e.Path,
+			PathType: &prefix,
+			Backend:  networkingv1.IngressBackend{Service: &backend},
+		}
+		i := slices.IndexFunc(ing.Spec.Rules, func(r networkingv1.IngressRule) bool { return r.Host == e.Host })
+		if i < 0 {
+			ing.Spec.Rules = append(
+				ing.Spec.Rules,
+				networkingv1.IngressRule{Host: e.Host, IngressRuleValue: networkingv1.IngressRuleValue{
+					HTTP: &networkingv1.HTTPIngressRuleValue{},
+				}},
+			)
+			i = len(ing.Spec.Rules) - 1
+		}
+		ing.Spec.Rules[i].HTTP.Paths = append(ing.Spec.Rules[i].HTTP.Paths, route)
+		if name, ok := secret.CoveringTLS(s.r.spec, e.Host); ok && !slices.Contains(tls[name], e.Host) {
+			tls[name] = append(tls[name], e.Host)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(tls)) {
+		ing.Spec.TLS = append(ing.Spec.TLS, networkingv1.IngressTLS{Hosts: tls[name], SecretName: name})
+	}
+	return ing
+}

@@ -1,0 +1,59 @@
+apiVersion: v1alpha1
+name: shop
+kubernetes:
+  extensions:
+    exposure: {hostNamespace: edge}
+  isolation: dedicated
+  secrets:
+    db-password:
+      generate: {length: 24}
+    web-tls:
+      tls:
+        hosts: [web.example.dev, "*.web.example.dev"]
+        validity: 720h
+    api-token:
+      env: API_TOKEN
+services:
+  db:
+    image: postgres:17
+    ports: [{container: 5432, name: pg, host: 5432}]
+    volumes:
+      - {type: volume, source: data, target: /var/lib/postgresql/data}
+    secrets:
+      POSTGRES_PASSWORD: {ref: db-password}
+    kubernetes:
+      kind: StatefulSet
+      storage: {size: 5Gi, class: standard}
+  migrate:
+    image: example.dev/shop/migrate:1
+    dependsOn:
+      db: {condition: started}
+    secrets:
+      DB_PASSWORD: {ref: db-password, key: value}
+    kubernetes:
+      kind: Job
+      job: {backoffLimit: 2, activeDeadline: 10m}
+  api:
+    build: {context: api}
+    environment:
+      SELF_NAMESPACE: ${rigging:namespace}
+      LOG_LEVEL: debug
+    ports: [{container: 8080, name: http}]
+    dependsOn:
+      migrate: {condition: completed}
+    secrets:
+      TOKEN: {ref: api-token}
+      TLS_CERT: {ref: web-tls, key: tls.crt}
+      UPSTREAM: {ref: shared-upstream}
+    kubernetes:
+      nodeGroup: general
+      podLabels: {team: storefront}
+      podAnnotations: {example.dev/scrape: "true"}
+      expose:
+        - {port: http, host: web.example.dev, path: /api}
+  web:
+    image: example.dev/shop/web:1
+    ports: [{container: 3000}]
+    kubernetes:
+      expose:
+        - {port: 3000, host: web.example.dev}

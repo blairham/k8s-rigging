@@ -1,0 +1,602 @@
+{
+  "clusterID": "cluster-1234",
+  "env": {
+    "Name": "demo",
+    "Owner": "alice"
+  },
+  "host": [
+    {
+      "level": 0,
+      "name": "exposure/bindings",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "data": {
+            "route": "web.example.dev/api"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/owner": "alice"
+            },
+            "name": "rigging-demo-alice-api",
+            "namespace": "edge"
+          }
+        },
+        {
+          "apiVersion": "v1",
+          "data": {
+            "route": "web.example.dev/"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/owner": "alice"
+            },
+            "name": "rigging-demo-alice-web",
+            "namespace": "edge"
+          }
+        }
+      ],
+      "readiness": "exists",
+      "timeout": "5m0s"
+    }
+  ],
+  "images": [
+    "example.dev/shop/migrate:1",
+    "example.dev/shop/web:1",
+    "postgres:17",
+    "registry.example.dev/shop/api:0123abcd"
+  ],
+  "layered": true,
+  "namespace": "rigging-demo-alice",
+  "workload": [
+    {
+      "level": 0,
+      "name": "db",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "Service",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "db"
+            },
+            "name": "db",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "clusterIP": "None",
+            "ports": [
+              {
+                "name": "pg",
+                "port": 5432,
+                "protocol": "TCP",
+                "targetPort": 5432
+              }
+            ],
+            "publishNotReadyAddresses": true,
+            "selector": {
+              "rigging.io/service": "db"
+            }
+          }
+        },
+        {
+          "apiVersion": "apps/v1",
+          "kind": "StatefulSet",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "db"
+            },
+            "name": "db",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "persistentVolumeClaimRetentionPolicy": {
+              "whenDeleted": "Delete",
+              "whenScaled": "Delete"
+            },
+            "podManagementPolicy": "Parallel",
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "rigging.io/service": "db"
+              }
+            },
+            "serviceName": "db",
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "rigging.io/content-hash": "4332bf33d1580f77"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "db"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "env": [
+                      {
+                        "name": "POSTGRES_PASSWORD",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "value",
+                            "name": "db-password"
+                          }
+                        }
+                      }
+                    ],
+                    "image": "postgres:17",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "db",
+                    "ports": [
+                      {
+                        "containerPort": 5432,
+                        "name": "pg",
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {},
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/lib/postgresql/data",
+                        "name": "data"
+                      }
+                    ]
+                  }
+                ],
+                "enableServiceLinks": false
+              }
+            },
+            "updateStrategy": {},
+            "volumeClaimTemplates": [
+              {
+                "metadata": {
+                  "labels": {
+                    "app.kubernetes.io/managed-by": "rigging",
+                    "rigging.io/environment": "demo",
+                    "rigging.io/level": "0",
+                    "rigging.io/owner": "alice",
+                    "rigging.io/service": "db"
+                  },
+                  "name": "data"
+                },
+                "spec": {
+                  "accessModes": [
+                    "ReadWriteOnce"
+                  ],
+                  "resources": {
+                    "requests": {
+                      "storage": "5Gi"
+                    }
+                  },
+                  "storageClassName": "standard"
+                },
+                "status": {}
+              }
+            ]
+          }
+        }
+      ],
+      "readiness": "rollout",
+      "service": "db",
+      "timeout": "5m0s"
+    },
+    {
+      "level": 0,
+      "name": "web",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "Service",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "ports": [
+              {
+                "name": "tcp-3000",
+                "port": 3000,
+                "protocol": "TCP",
+                "targetPort": 3000
+              }
+            ],
+            "selector": {
+              "rigging.io/service": "web"
+            }
+          }
+        },
+        {
+          "apiVersion": "apps/v1",
+          "kind": "Deployment",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "rigging.io/service": "web"
+              }
+            },
+            "strategy": {},
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "rigging.io/content-hash": "e3b0c44298fc1c14"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "web"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "example.dev/shop/web:1",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "web",
+                    "ports": [
+                      {
+                        "containerPort": 3000,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {}
+                  }
+                ],
+                "enableServiceLinks": false
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "networking.k8s.io/v1",
+          "kind": "Ingress",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "ingressClassName": "nginx",
+            "rules": [
+              {
+                "host": "web.example.dev",
+                "http": {
+                  "paths": [
+                    {
+                      "backend": {
+                        "service": {
+                          "name": "web",
+                          "port": {
+                            "name": "tcp-3000"
+                          }
+                        }
+                      },
+                      "path": "/",
+                      "pathType": "Prefix"
+                    }
+                  ]
+                }
+              }
+            ],
+            "tls": [
+              {
+                "hosts": [
+                  "web.example.dev"
+                ],
+                "secretName": "web-tls"
+              }
+            ]
+          }
+        },
+        {
+          "apiVersion": "policy/v1",
+          "kind": "PodDisruptionBudget",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/owner": "alice"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "minAvailable": 1
+          }
+        }
+      ],
+      "readiness": "rollout",
+      "service": "web",
+      "timeout": "5m0s"
+    },
+    {
+      "level": 1,
+      "name": "migrate",
+      "objects": [
+        {
+          "apiVersion": "batch/v1",
+          "kind": "Job",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "1",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "migrate"
+            },
+            "name": "migrate",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "activeDeadlineSeconds": 600,
+            "backoffLimit": 2,
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "rigging.io/content-hash": "4332bf33d1580f77"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "migrate"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "env": [
+                      {
+                        "name": "DB_PASSWORD",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "value",
+                            "name": "db-password"
+                          }
+                        }
+                      }
+                    ],
+                    "image": "example.dev/shop/migrate:1",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "migrate",
+                    "resources": {}
+                  }
+                ],
+                "enableServiceLinks": false,
+                "restartPolicy": "Never"
+              }
+            }
+          }
+        }
+      ],
+      "readiness": "complete",
+      "rerunnable": true,
+      "service": "migrate",
+      "timeout": "11m0s"
+    },
+    {
+      "level": 2,
+      "name": "api",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "Service",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "2",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "api"
+            },
+            "name": "api",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "ports": [
+              {
+                "name": "http",
+                "port": 8080,
+                "protocol": "TCP",
+                "targetPort": 8080
+              }
+            ],
+            "selector": {
+              "rigging.io/service": "api"
+            }
+          }
+        },
+        {
+          "apiVersion": "apps/v1",
+          "kind": "Deployment",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "2",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "api"
+            },
+            "name": "api",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "rigging.io/service": "api"
+              }
+            },
+            "strategy": {},
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "example.dev/scrape": "true",
+                  "rigging.io/content-hash": "6a0f6e2880090832"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "api",
+                  "team": "storefront"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "env": [
+                      {
+                        "name": "LOG_LEVEL",
+                        "value": "debug"
+                      },
+                      {
+                        "name": "SELF_NAMESPACE",
+                        "value": "rigging-demo-alice"
+                      },
+                      {
+                        "name": "TLS_CERT",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "tls.crt",
+                            "name": "web-tls"
+                          }
+                        }
+                      },
+                      {
+                        "name": "TOKEN",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "value",
+                            "name": "api-token"
+                          }
+                        }
+                      },
+                      {
+                        "name": "UPSTREAM",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "url",
+                            "name": "shared-upstream"
+                          }
+                        }
+                      }
+                    ],
+                    "image": "registry.example.dev/shop/api:0123abcd",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "api",
+                    "ports": [
+                      {
+                        "containerPort": 8080,
+                        "name": "http",
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {}
+                  }
+                ],
+                "enableServiceLinks": false,
+                "nodeSelector": {
+                  "pool": "general"
+                }
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "networking.k8s.io/v1",
+          "kind": "Ingress",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "2",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "api"
+            },
+            "name": "api",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "ingressClassName": "nginx",
+            "rules": [
+              {
+                "host": "web.example.dev",
+                "http": {
+                  "paths": [
+                    {
+                      "backend": {
+                        "service": {
+                          "name": "api",
+                          "port": {
+                            "name": "http"
+                          }
+                        }
+                      },
+                      "path": "/api",
+                      "pathType": "Prefix"
+                    }
+                  ]
+                }
+              }
+            ],
+            "tls": [
+              {
+                "hosts": [
+                  "web.example.dev"
+                ],
+                "secretName": "web-tls"
+              }
+            ]
+          }
+        }
+      ],
+      "readiness": "rollout",
+      "service": "api",
+      "timeout": "5m0s"
+    }
+  ]
+}

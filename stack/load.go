@@ -33,6 +33,9 @@ type LoadOptions struct {
 	// Files are merged in order, as stack-spec's Load documents. Empty means
 	// stack.yaml, then stack.local.yaml when it exists.
 	Files []string
+	// Extensions decode the settings of the extensions the stack may use,
+	// by name. A stack that names any other extension is refused.
+	Extensions map[string]ExtensionDecoder
 }
 
 // Load reads the stack's files with stack-spec, validates the model, and
@@ -44,13 +47,13 @@ func Load(ctx context.Context, opts LoadOptions) (*Stack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return FromModel(m, opts.Identity)
+	return FromModel(m, opts.Identity, opts.Extensions)
 }
 
 // FromModel validates a model that was decoded elsewhere, or built in code by
 // a tool converting its own format, and decodes its kubernetes blocks. A zero
 // id means [identity.Default].
-func FromModel(m *spec.Stack, id identity.Identity) (*Stack, error) {
+func FromModel(m *spec.Stack, id identity.Identity, exts map[string]ExtensionDecoder) (*Stack, error) {
 	if m == nil {
 		return nil, ErrNilModel
 	}
@@ -60,12 +63,13 @@ func FromModel(m *spec.Stack, id identity.Identity) (*Stack, error) {
 	if err := id.Validate(); err != nil {
 		return nil, err
 	}
-	v := &loader{id: id, out: &Stack{
-		Model:     m,
-		Identity:  id,
-		Isolation: IsolationShared,
-		Secrets:   map[string]SecretSource{},
-		Services:  map[string]Service{},
+	v := &loader{id: id, exts: exts, out: &Stack{
+		Extensions: map[string]any{},
+		Model:      m,
+		Identity:   id,
+		Isolation:  IsolationShared,
+		Secrets:    map[string]SecretSource{},
+		Services:   map[string]Service{},
 	}}
 	if err := spec.Validate(m); err != nil {
 		var ve *spec.ValidationError
@@ -92,6 +96,7 @@ const ErrNilModel Error = "stack: nil model"
 
 type loader struct {
 	out      *Stack
+	exts     map[string]ExtensionDecoder
 	id       identity.Identity
 	problems []spec.Problem
 }
@@ -181,6 +186,7 @@ func (l *loader) stack() {
 }
 
 func (l *loader) stackBlock(b spec.Block, f fileStack) {
+	l.extensions(b, f.Extensions)
 	switch iso := Isolation(f.Isolation.V); iso {
 	case "", IsolationShared, IsolationDedicated:
 		if iso != "" {

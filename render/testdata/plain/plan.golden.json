@@ -1,0 +1,322 @@
+{
+  "clusterID": "cluster-1234",
+  "env": {
+    "Name": "demo",
+    "Owner": "alice"
+  },
+  "host": [],
+  "images": [
+    "example.dev/blog/web:2",
+    "example.dev/blog/worker:2"
+  ],
+  "layered": false,
+  "namespace": "rigging-demo-alice",
+  "workload": [
+    {
+      "level": 0,
+      "name": "web",
+      "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "PersistentVolumeClaim",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web-cache",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "accessModes": [
+              "ReadWriteOnce"
+            ],
+            "resources": {
+              "requests": {
+                "storage": "1Gi"
+              }
+            }
+          }
+        },
+        {
+          "apiVersion": "v1",
+          "kind": "Service",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "ports": [
+              {
+                "name": "http",
+                "port": 8080,
+                "protocol": "TCP",
+                "targetPort": 8080
+              },
+              {
+                "name": "tcp-9090",
+                "port": 9090,
+                "protocol": "TCP",
+                "targetPort": 9090
+              },
+              {
+                "name": "udp-5353",
+                "port": 5353,
+                "protocol": "UDP",
+                "targetPort": 5353
+              }
+            ],
+            "selector": {
+              "rigging.io/service": "web"
+            }
+          }
+        },
+        {
+          "apiVersion": "apps/v1",
+          "kind": "Deployment",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "replicas": 2,
+            "selector": {
+              "matchLabels": {
+                "rigging.io/service": "web"
+              }
+            },
+            "strategy": {},
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "example.dev/owner": "blog-team",
+                  "rigging.io/content-hash": "9bd6baba7a47a7ba"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "web",
+                  "tier": "frontend"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "args": [
+                      "--listen",
+                      ":8080"
+                    ],
+                    "command": [
+                      "/bin/web"
+                    ],
+                    "env": [
+                      {
+                        "name": "API_KEY",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "api",
+                            "name": "blog-keys"
+                          }
+                        }
+                      },
+                      {
+                        "name": "MODE",
+                        "value": "production"
+                      },
+                      {
+                        "name": "SELF",
+                        "value": "demo"
+                      }
+                    ],
+                    "image": "example.dev/blog/web:2",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "web",
+                    "ports": [
+                      {
+                        "containerPort": 8080,
+                        "name": "http",
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 9090,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 5353,
+                        "protocol": "UDP"
+                      }
+                    ],
+                    "readinessProbe": {
+                      "failureThreshold": 3,
+                      "httpGet": {
+                        "path": "/healthz",
+                        "port": "http"
+                      },
+                      "initialDelaySeconds": 10,
+                      "periodSeconds": 5,
+                      "timeoutSeconds": 2
+                    },
+                    "resources": {
+                      "limits": {
+                        "memory": "256Mi"
+                      },
+                      "requests": {
+                        "cpu": "250m",
+                        "memory": "128Mi"
+                      }
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/etc/blog/cert.pem",
+                        "name": "secret-cert-file",
+                        "readOnly": true,
+                        "subPath": "cert.pem"
+                      },
+                      {
+                        "mountPath": "/tmp",
+                        "name": "tmp-0"
+                      },
+                      {
+                        "mountPath": "/var/cache/blog",
+                        "name": "cache",
+                        "readOnly": true
+                      }
+                    ]
+                  }
+                ],
+                "enableServiceLinks": false,
+                "nodeSelector": {
+                  "pool": "gpu"
+                },
+                "tolerations": [
+                  {
+                    "effect": "NoSchedule",
+                    "key": "gpu",
+                    "operator": "Equal",
+                    "value": "true"
+                  },
+                  {
+                    "effect": "NoExecute",
+                    "key": "spot",
+                    "operator": "Exists"
+                  }
+                ],
+                "volumes": [
+                  {
+                    "name": "secret-cert-file",
+                    "secret": {
+                      "items": [
+                        {
+                          "key": "cert",
+                          "path": "cert.pem"
+                        }
+                      ],
+                      "secretName": "blog-keys"
+                    }
+                  },
+                  {
+                    "emptyDir": {
+                      "medium": "Memory"
+                    },
+                    "name": "tmp-0"
+                  },
+                  {
+                    "name": "cache",
+                    "persistentVolumeClaim": {
+                      "claimName": "web-cache"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "readiness": "rollout",
+      "service": "web",
+      "timeout": "5m0s"
+    },
+    {
+      "level": 1,
+      "name": "worker",
+      "objects": [
+        {
+          "apiVersion": "apps/v1",
+          "kind": "Deployment",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "1",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "worker"
+            },
+            "name": "worker",
+            "namespace": "rigging-demo-alice"
+          },
+          "spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "rigging.io/service": "worker"
+              }
+            },
+            "strategy": {},
+            "template": {
+              "metadata": {
+                "annotations": {
+                  "rigging.io/content-hash": "e3b0c44298fc1c14"
+                },
+                "labels": {
+                  "app.kubernetes.io/managed-by": "rigging",
+                  "rigging.io/environment": "demo",
+                  "rigging.io/owner": "alice",
+                  "rigging.io/service": "worker"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "image": "example.dev/blog/worker:2",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "worker",
+                    "readinessProbe": {
+                      "exec": {
+                        "command": [
+                          "/bin/check"
+                        ]
+                      }
+                    },
+                    "resources": {}
+                  }
+                ],
+                "enableServiceLinks": false
+              }
+            }
+          }
+        }
+      ],
+      "readiness": "rollout",
+      "service": "worker",
+      "timeout": "5m0s"
+    }
+  ]
+}

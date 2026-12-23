@@ -10,6 +10,7 @@ identity name="rigging" domain="rigging.io" part-of=""
   annotation owned-namespace rigging.io/owned
   selector web rigging.io/service=web
   applyset tooling rigging/v1
+  ca secret rigging-ca
   applyset workload parent=rigging-applyset id(ns=demo)=applyset-Lj_nxTcgcJKsH7BuReJfw6WkeBueINVnCfOcq1-XDzk-v1
   applyset host parent=rigging-applyset-host id(ns=demo)=applyset-84YUpi9oKEbpmZvNQk-2QT-PmgUzosDTIsGSBZJ96nU-v1
   env name="web" owner=""
@@ -46,6 +47,7 @@ identity name="acme" domain="example.dev" part-of="platform"
   annotation owned-namespace example.dev/owned
   selector web example.dev/service=web
   applyset tooling acme/v1
+  ca secret acme-ca
   applyset workload parent=acme-applyset id(ns=demo)=applyset-TeMF-kz9gOPLt5tFyy8AP0kxkyazGyn33Oli9SFhvbI-v1
   applyset host parent=acme-applyset-host id(ns=demo)=applyset-Z7fbMhJGKIxKz1hdCTKWT3MU9qEbWjiXte0zW_bLIx4-v1
   env name="web" owner=""

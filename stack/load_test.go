@@ -248,15 +248,15 @@ func TestReservedFollowsIdentity(t *testing.T) {
 }
 
 func TestFromModel(t *testing.T) {
-	if _, err := stack.FromModel(nil, identity.Identity{}); !errors.Is(err, stack.ErrNilModel) {
+	if _, err := stack.FromModel(nil, identity.Identity{}, nil); !errors.Is(err, stack.ErrNilModel) {
 		t.Errorf("nil model: %v", err)
 	}
 	m := &spec.Stack{Services: map[string]spec.Service{"web": {Image: "nginx"}}}
 	var idErr *identity.Error
-	if _, err := stack.FromModel(m, identity.Identity{Name: "x"}); !errors.As(err, &idErr) {
+	if _, err := stack.FromModel(m, identity.Identity{Name: "x"}, nil); !errors.As(err, &idErr) {
 		t.Errorf("bad identity: %v", err)
 	}
-	s, err := stack.FromModel(m, identity.Identity{})
+	s, err := stack.FromModel(m, identity.Identity{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
