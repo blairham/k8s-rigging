@@ -53,13 +53,6 @@ func (c *ValidateCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
-	eng, err := c.engine(&backends.Resolved{Engine: backends.Value[string]{Value: "k8s-rigging"}})
-	if err != nil {
-		return c.fail(err)
-	}
-	if err := eng.Check(c.ctx, s, nil); err != nil {
-		return c.fail(err)
-	}
 	if c.backendGiven() {
 		if _, err := c.resolve(); err != nil {
 			return c.fail(err)

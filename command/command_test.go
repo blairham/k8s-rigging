@@ -254,6 +254,23 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// TestEveryProblemAtOnce: a model problem does not hide a kubernetes
+// block's. validate, plan and up all report both, before any cluster is
+// chosen or contacted.
+func TestEveryProblemAtOnce(t *testing.T) {
+	dir := project(t, map[string]string{
+		"stack.yaml":       goodStack + "    dependsOn: {db: {condition: started}}\n",
+		"stack.local.yaml": "kubernetes:\n  isolation: sometimes\n",
+	})
+	for _, cmd := range []string{"validate", "plan", "up"} {
+		code, out, errOut := run(t, dir, cmd)
+		got := out + errOut
+		if code != ExitError || !strings.Contains(got, "dependsOn") || !strings.Contains(got, "isolation") {
+			t.Errorf("%s: exit %d, want both problems:\n%s", cmd, code, got)
+		}
+	}
+}
+
 // TestNoClusterChosen: with no backends file and no flag, the built-in
 // default provider is one this build does not ship, and the error says what
 // to do. Nothing is contacted.
