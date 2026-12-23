@@ -39,6 +39,9 @@ type Stack struct {
 	// Services hold each service's Kubernetes settings, keyed by name. Every
 	// service of the model has an entry.
 	Services map[string]Service
+	// Extensions hold each extension's decoded settings, keyed by name: the
+	// value its [ExtensionDecoder] returned, filled in.
+	Extensions map[string]any
 	// Isolation is how strongly the environment is kept apart.
 	Isolation Isolation
 }

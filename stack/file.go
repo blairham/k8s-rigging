@@ -11,8 +11,9 @@ import "go.yaml.in/yaml/v3"
 
 // fileStack is the stack-level kubernetes block.
 type fileStack struct {
-	Secrets   map[string]fileSecret `yaml:"secrets"`
-	Isolation at[string]            `yaml:"isolation"`
+	Extensions map[string]rawNode    `yaml:"extensions"`
+	Secrets    map[string]fileSecret `yaml:"secrets"`
+	Isolation  at[string]            `yaml:"isolation"`
 }
 
 type fileSecret struct {

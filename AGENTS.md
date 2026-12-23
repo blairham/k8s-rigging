@@ -22,6 +22,8 @@ embedding tool can do anything the CLI does.
 | `capability` | `Capabilities`: typed facts about a cluster, never guessed from a context name |
 | `stack` | loads `stack.yaml` with stack-spec, then decodes and validates the `kubernetes:` blocks; `Resolve` (pure) turns a stack into a `Spec` for one environment on one cluster |
 | `portstore` | the per-machine record of host ports per environment: locked, atomic, never read as empty when corrupt |
+| `secret` | `Plan` decides every Secret for an environment (generated, TLS from its own CA, caller-supplied, external) with an injected clock and randomness; a `Set` never prints values |
+| `render` | `Render` (pure) turns a `stack.Spec` and a `secret.Set` into a `Plan` of units in two scopes, workload and host; `Extension` adds objects |
 
 ## Package rules
 
@@ -30,7 +32,8 @@ embedding tool can do anything the CLI does.
 
 - **The import graph.** Every package is listed in `importGraph` with the in-module packages it
   may import. A new package fails the test until it is added there.
-- `identity`, `capability` and `portstore` import only the standard library.
+- `identity`, `capability` and `portstore` import only the standard library. `secret`
+  and `render` add `k8s.io/api` and `k8s.io/apimachinery`, never a client.
 - **Only `command/` and `cmd/` touch the process**: no `flag`, `log` or `os/signal`, and none of
   `os`'s environment, stream, exit, working-directory or home-directory members elsewhere.
 - **No package-level `var`.** Defaults are functions and sentinel errors are constants.

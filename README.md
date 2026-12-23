@@ -44,6 +44,8 @@ Environment values and exposed hosts may use three tokens: `${rigging:environmen
 `${rigging:owner}` and `${rigging:namespace}`. Any other `${rigging:...}` is an error; every other
 `${...}` is passed to the service untouched. Tokens never read your environment.
 
+An extension registered by the embedding tool is configured under `kubernetes.extensions.<name>`, and its settings are decoded strictly into its own type: an unknown key or an unregistered extension is a located problem.
+
 ```go
 s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 ```
@@ -56,6 +58,8 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 | `capability` | typed facts about a cluster: registry, load balancers, ingress, node groups, workload identity, layering |
 | `stack` | loads and validates a stack: the model, then its `kubernetes:` blocks, and resolves it for one environment |
 | `portstore` | which host ports each environment on this machine uses, kept in one locked, atomically written file |
+| `secret` | plans every Secret an environment needs: generated values, a CA and the TLS certificates it signs, values from the caller, and checks for Secrets made elsewhere. Values are never printed, only fingerprints |
+| `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
 
 The library never touches the process: no environment reads, standard streams, exits or home
 directory. Callers pass everything in.
