@@ -63,7 +63,7 @@ type Capabilities struct {
 	// LoadBalancer is how Services of type LoadBalancer are served.
 	LoadBalancer LoadBalancer
 	// IngressClass is the IngressClass to use. Empty means the cluster
-	// serves no Ingress.
+	// serves no Ingress, unless DefaultIngress is set.
 	IngressClass string
 	// NodeGroups are the groups of nodes a workload can be placed on, by
 	// name. Empty means every node is alike.
@@ -71,7 +71,14 @@ type Capabilities struct {
 	// Layered is true when the cluster runs inside a host cluster, such as
 	// a virtual cluster, so some objects belong on the host.
 	Layered bool
+	// DefaultIngress is true when the cluster serves Ingress through its
+	// default IngressClass, so an Ingress names no class. It means nothing
+	// when IngressClass is set.
+	DefaultIngress bool
 }
+
+// ServesIngress reports whether an Ingress can be served on the cluster.
+func (c Capabilities) ServesIngress() bool { return c.IngressClass != "" || c.DefaultIngress }
 
 // Registry is an image registry the cluster pulls from.
 type Registry struct {

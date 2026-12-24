@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"testing/cryptotest"
+	"testing/fstest"
 	"time"
 
 	spec "github.com/blairham/stack-spec/stack"
@@ -537,4 +538,44 @@ func problems(t *testing.T, err error) []string {
 		out = append(out, p.String())
 	}
 	return out
+}
+
+// TestIngressOnTheDefaultClass: on a cluster that serves Ingress through its
+// default class, an exposed service's Ingress names no class.
+func TestIngressOnTheDefaultClass(t *testing.T) {
+	doc := "services:\n  web:\n    image: w\n    ports: [{container: 80, name: http}]\n" +
+		"    kubernetes: {expose: [{port: http, host: web.example.dev}]}\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rerr := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}}); rerr == nil {
+		t.Fatal("an exposed service resolved on a cluster that serves no Ingress")
+	}
+	sp, err := stack.Resolve(
+		s,
+		stack.ResolveInput{Env: identity.Env{Name: "demo"}, Capabilities: capability.Capabilities{DefaultIngress: true}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := render.Render(sp, render.Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if o.GetKind() != "Ingress" {
+				continue
+			}
+			found = true
+			if _, set, _ := unstructured.NestedString(o.Object, "spec", "ingressClassName"); set {
+				t.Errorf("the Ingress names a class: %v", o.Object["spec"])
+			}
+		}
+	}
+	if !found {
+		t.Error("no Ingress was rendered")
+	}
 }
