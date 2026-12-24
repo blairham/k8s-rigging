@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/blairham/k8s-rigging/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Added
+
+* **render:** mount a secret file with its declared mode ([#36](https://github.com/blairham/k8s-rigging/issues/36)) ([c61f3b9](https://github.com/blairham/k8s-rigging/commit/c61f3b90e18d9b464a7ca2ae5790bfbd547b991c))
+* **render:** render anonymous volumes and sized tmpfs volumes ([#35](https://github.com/blairham/k8s-rigging/issues/35)) ([f0576a2](https://github.com/blairham/k8s-rigging/commit/f0576a2ab9eb72a43b6a3844697e0d2c5751c4b3))
+
 ## [0.2.0](https://github.com/blairham/k8s-rigging/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
