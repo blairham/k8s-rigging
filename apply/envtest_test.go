@@ -706,3 +706,50 @@ func TestServiceNamespaceProtected(t *testing.T) {
 		t.Error("the environment's namespace was created")
 	}
 }
+
+const leaseShop = `apiVersion: v1alpha1
+name: shop
+services:
+  web:
+    image: example.dev/web:1
+    ports: [{container: 3000}]
+    kubernetes: {leases: {hold: [web-active], namespace: coord}}
+`
+
+// TestLeaseGrants: a service granted Leases gets its ServiceAccount, and a
+// Role and RoleBinding in the Leases' namespace, which Apply creates; its
+// pod runs as that ServiceAccount, and Down removes all of it.
+func TestLeaseGrants(t *testing.T) {
+	c := envtest(t)
+	env := identity.Env{Name: "leases"}
+	p, s := c.build(leaseShop, env, capability.Capabilities{})
+	ns, coord := p.Namespace(), p.Namespace()+"-coord"
+	c.controller(ns, nil)
+	if _, err := apply.Apply(t.Context(), p, s, apply.Targets{Workload: c.target}, apply.Options{Poll: fast}); err != nil {
+		t.Fatal(err)
+	}
+	if c.get(gvr("", "serviceaccounts"), ns, "web") == nil {
+		t.Error("no ServiceAccount web")
+	}
+	for _, r := range []string{"roles", "rolebindings"} {
+		if c.get(gvr("rbac.authorization.k8s.io", r), coord, "web-leases") == nil {
+			t.Errorf("no %s web-leases in %s", r, coord)
+		}
+	}
+	d := c.get(deployments(), ns, "web")
+	if sa, _, _ := unstructured.NestedString(d.Object, "spec", "template", "spec", "serviceAccountName"); sa != "web" {
+		t.Errorf("serviceAccountName = %q", sa)
+	}
+	if _, err := apply.Down(
+		t.Context(),
+		identity.Default(),
+		env,
+		apply.Targets{Workload: c.target},
+		apply.DownOptions{},
+	); err != nil {
+		t.Fatal(err)
+	}
+	if c.get(gvr("rbac.authorization.k8s.io", "roles"), coord, "web-leases") != nil {
+		t.Error("the Role remains")
+	}
+}

@@ -118,6 +118,9 @@ type Service struct {
 	// chooses. Empty means the environment's own namespace. See
 	// [Spec.ServiceNamespace] for the namespace it becomes on a cluster.
 	Namespace string
+	// Leases lets the service hold or read coordination Leases. Nil grants
+	// nothing.
+	Leases *Leases
 	// Annotations are set on the service's workload and its Service.
 	Annotations map[string]string
 	// Headless gives a Deployment's Service no virtual IP, so the service's
@@ -287,3 +290,22 @@ const (
 func PodFieldNames() []PodField {
 	return []PodField{PodName, PodNamespace, PodUID, PodNodeName, PodServiceAccount, PodIP, PodHostIP}
 }
+
+// Leases lets a service hold or read coordination Leases, for leader
+// election or a claim another service checks. A service that is granted
+// anything runs as a ServiceAccount of its own, named after it, bound to a
+// Role named "<service>-leases".
+type Leases struct {
+	// Namespace is the namespace the Leases live in, placed as a service's
+	// namespace is. Empty means the service's own.
+	Namespace string
+	// Hold names the Leases the service may take and renew: get and update
+	// on those names, and create on Leases, which cannot be limited to a
+	// name because a Lease has none until it exists.
+	Hold []string
+	// Read lets the service get, list and watch every Lease in Namespace.
+	Read bool
+}
+
+// Grants reports whether l grants anything.
+func (l *Leases) Grants() bool { return l != nil && (len(l.Hold) > 0 || l.Read) }

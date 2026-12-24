@@ -55,6 +55,7 @@
   "layered": true,
   "namespace": "rigging-demo-alice",
   "serviceNamespaces": [
+    "coord",
     "data"
   ],
   "workload": [
@@ -62,6 +63,104 @@
       "level": 0,
       "name": "db",
       "objects": [
+        {
+          "apiVersion": "v1",
+          "kind": "ServiceAccount",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "db"
+            },
+            "name": "db",
+            "namespace": "data"
+          }
+        },
+        {
+          "apiVersion": "rbac.authorization.k8s.io/v1",
+          "kind": "Role",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "db"
+            },
+            "name": "db-leases",
+            "namespace": "coord"
+          },
+          "rules": [
+            {
+              "apiGroups": [
+                "coordination.k8s.io"
+              ],
+              "resourceNames": [
+                "db-primary"
+              ],
+              "resources": [
+                "leases"
+              ],
+              "verbs": [
+                "get",
+                "update"
+              ]
+            },
+            {
+              "apiGroups": [
+                "coordination.k8s.io"
+              ],
+              "resources": [
+                "leases"
+              ],
+              "verbs": [
+                "create"
+              ]
+            },
+            {
+              "apiGroups": [
+                "coordination.k8s.io"
+              ],
+              "resources": [
+                "leases"
+              ],
+              "verbs": [
+                "get",
+                "list",
+                "watch"
+              ]
+            }
+          ]
+        },
+        {
+          "apiVersion": "rbac.authorization.k8s.io/v1",
+          "kind": "RoleBinding",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "db"
+            },
+            "name": "db-leases",
+            "namespace": "coord"
+          },
+          "roleRef": {
+            "apiGroup": "rbac.authorization.k8s.io",
+            "kind": "Role",
+            "name": "db-leases"
+          },
+          "subjects": [
+            {
+              "kind": "ServiceAccount",
+              "name": "db",
+              "namespace": "data"
+            }
+          ]
+        },
         {
           "apiVersion": "v1",
           "kind": "Service",
@@ -164,7 +263,9 @@
                     ]
                   }
                 ],
-                "enableServiceLinks": false
+                "enableServiceLinks": false,
+                "serviceAccount": "db",
+                "serviceAccountName": "db"
               }
             },
             "updateStrategy": {},

@@ -24,6 +24,7 @@ services:
     kubernetes:
       kind: StatefulSet
       namespace: data
+      leases: {hold: [db-primary], read: true, namespace: coord}
       storage: {size: 5Gi, class: standard}
   migrate:
     image: example.dev/shop/migrate:1

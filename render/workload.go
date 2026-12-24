@@ -64,6 +64,7 @@ func (r *renderer) service(svc stack.ResolvedService) *Unit {
 	container := s.container()
 	pod := s.podTemplate(container)
 	var objs []runtime.Object
+	objs = append(objs, s.leaseObjects()...)
 	objs = append(objs, s.pvcs...)
 	if svcObj := s.serviceObject(); svcObj != nil {
 		objs = append(objs, svcObj)
@@ -458,6 +459,13 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 	if g := s.svc.Settings.FSGroup; g != nil {
 		fsGroup := *g
 		podSpec.SecurityContext = &corev1.PodSecurityContext{FSGroup: &fsGroup}
+	}
+	if s.svc.Settings.Leases.Grants() {
+		// The deprecated alias is set too: the API server fills
+		// serviceAccountName from it, so owning only one of the two would
+		// leave the other behind when the grant is removed.
+		podSpec.ServiceAccountName = s.svc.Name
+		podSpec.DeprecatedServiceAccount = s.svc.Name //nolint:staticcheck // owned so removing the grant clears it
 	}
 	for i, x := range s.svc.Init {
 		podSpec.InitContainers = append(podSpec.InitContainers, s.extraContainer(x, c, fmt.Sprintf("init[%d]", i)))
