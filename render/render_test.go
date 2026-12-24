@@ -651,3 +651,40 @@ func TestEphemeralStorage(t *testing.T) {
 		}
 	}
 }
+
+// TestCallerPodAnnotations: the caller may annotate a pod template under its
+// own domain, which a stack file may not, but never over the content hash.
+func TestCallerPodAnnotations(t *testing.T) {
+	doc := "services:\n  web:\n    image: x/w:1\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := sp.Identity.Domain + "/credentials"
+	p, err := render.Render(sp, render.Inputs{PodAnnotations: map[string]map[string]string{"web": {key: "abc"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if o.GetKind() != "Deployment" {
+				continue
+			}
+			got, _, _ := unstructured.NestedString(o.Object, "spec", "template", "metadata", "annotations", key)
+			if got != "abc" {
+				t.Errorf("%s = %q, want abc", key, got)
+			}
+		}
+	}
+	hash := sp.Identity.ContentHashAnnotation()
+	if _, err := render.Render(
+		sp,
+		render.Inputs{PodAnnotations: map[string]map[string]string{"web": {hash: "x"}}},
+	); err == nil {
+		t.Errorf("an annotation over %s rendered", hash)
+	}
+}

@@ -79,6 +79,12 @@ type Inputs struct {
 	// Repushed are image references whose tag is pushed again with new
 	// content, so a node must pull them every time a container starts.
 	Repushed []string
+	// PodAnnotations are annotations the caller adds to a service's pod
+	// template, by service name. Unlike a stack file's, they may use the
+	// identity's own domain: the caller owns it, so it can record facts of
+	// its own there, such as which credentials a pod was started with. A key
+	// k8s-rigging writes itself is refused.
+	PodAnnotations map[string]map[string]string
 	// ClusterID is stamped into the plan, so it is never applied to another
 	// cluster.
 	ClusterID string
