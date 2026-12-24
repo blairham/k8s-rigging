@@ -342,10 +342,10 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 // starting with the service's own.
 type podNames struct {
 	containers map[string]bool
+	fields     map[string]PodField
 	files      *fileCheck
 	ports      []spec.Port // every port in the pod, the service's first
 	service    []spec.Port // the service's own ports
-	fields     map[string]PodField
 }
 
 // container checks an init or sidecar container. Only a sidecar may have
