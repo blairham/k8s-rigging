@@ -286,6 +286,31 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	default:
 		out.Strategy = st
 	}
+	if e := f.Ephemeral; e != nil {
+		out.EphemeralStorage = &EphemeralStorage{}
+		for _, q := range []struct {
+			field *resource.Quantity
+			name  string
+			v     at[string]
+		}{
+			{v: e.Request, name: "request", field: &out.EphemeralStorage.Request},
+			{v: e.Limit, name: "limit", field: &out.EphemeralStorage.Limit},
+		} {
+			if !q.v.Set {
+				continue
+			}
+			v, err := resource.ParseQuantity(q.v.V)
+			if err != nil || v.Sign() <= 0 {
+				errorf(l, b, q.v, p+".ephemeralStorage."+q.name, "%q is not a positive quantity", q.v.V)
+				continue
+			}
+			*q.field = v
+		}
+		if r, lim := out.EphemeralStorage.Request, out.EphemeralStorage.Limit; !r.IsZero() && !lim.IsZero() &&
+			r.Cmp(lim) > 0 {
+			errorf(l, b, e.Request, p+".ephemeralStorage.request", "is more than the limit")
+		}
+	}
 	if f.FSGroup.Set {
 		if g := f.FSGroup.V; g < 0 || g > math.MaxInt32 {
 			errorf(l, b, f.FSGroup, p+".fsGroup", "must be a group ID between 0 and %d", math.MaxInt32)
