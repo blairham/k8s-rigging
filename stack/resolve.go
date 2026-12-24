@@ -44,6 +44,10 @@ type ResolveInput struct {
 	Env identity.Env
 	// Capabilities are what the cluster offers.
 	Capabilities capability.Capabilities
+	// Namespace, when set, is the environment's namespace, in place of the
+	// one the identity derives from Env: for a tool that already names its
+	// environments' namespaces its own way.
+	Namespace string
 }
 
 // Spec is a stack resolved for one environment on one cluster: every name
@@ -121,6 +125,12 @@ func Resolve(s *Stack, in ResolveInput) (*Spec, error) {
 	ns, err := id.Namespace(in.Env)
 	if err != nil {
 		r.errorf("", "%v", err)
+	}
+	if in.Namespace != "" {
+		ns = in.Namespace
+		if errs := content.IsDNS1123Label(ns); len(errs) > 0 {
+			r.errorf("", "the namespace %q is not a valid namespace name", ns)
+		}
 	}
 	r.ns = ns
 	labels := id.Labels(in.Env)

@@ -289,3 +289,23 @@ func TestResolveServiceNamespaceTooLong(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// TestResolveNamespaceInput: a namespace given to Resolve replaces the one
+// the identity derives, for the environment and its services.
+func TestResolveNamespaceInput(t *testing.T) {
+	s := load(t, "services:\n  web:\n    image: w\n  db:\n    image: d\n    kubernetes: {namespace: data}\n")
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo", Owner: "ann"}, Namespace: "team-demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sp.Namespace != "team-demo" || sp.ServiceNamespace("web") != "team-demo" ||
+		sp.ServiceNamespace("db") != "team-demo-data" {
+		t.Errorf("namespaces = %q, %q, %q", sp.Namespace, sp.ServiceNamespace("web"), sp.ServiceNamespace("db"))
+	}
+	if _, err := stack.Resolve(
+		s,
+		stack.ResolveInput{Env: identity.Env{Name: "demo"}, Namespace: "Not_A_Name"},
+	); err == nil {
+		t.Error("an invalid namespace resolved")
+	}
+}
