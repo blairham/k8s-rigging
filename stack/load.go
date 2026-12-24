@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -282,6 +283,13 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		errorf(l, b, f.Strategy, p+".strategy", "only a Deployment has a strategy, and this service is a %s", out.Kind)
 	default:
 		out.Strategy = st
+	}
+	if f.FSGroup.Set {
+		if g := f.FSGroup.V; g < 0 || g > math.MaxInt32 {
+			errorf(l, b, f.FSGroup, p+".fsGroup", "must be a group ID between 0 and %d", math.MaxInt32)
+		} else {
+			out.FSGroup = &g
+		}
 	}
 	if out.NodeGroup != "" && len(content.IsDNS1123Label(out.NodeGroup)) > 0 {
 		errorf(l, b, f.NodeGroup, p+".nodeGroup", "%q is not a valid node group name", out.NodeGroup)
