@@ -146,7 +146,7 @@ func (s *scopeRun) wait(ctx context.Context, u unit, deadline time.Time) error {
 	}
 	wctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	last := ""
+	last, act := "", ""
 	for {
 		ready, waiting, cause, err := s.check(wctx, u)
 		switch {
@@ -160,8 +160,13 @@ func (s *scopeRun) wait(ctx context.Context, u unit, deadline time.Time) error {
 			s.emit(Event{Type: EventReady, Scope: s.scope, Unit: u.name})
 			return nil
 		}
-		if a := s.activity(wctx, u); a != "" {
-			waiting += " (" + a + ")"
+		// A pod listing that fails, as one cut off by the deadline does, says
+		// nothing new about the pods: keep what was last read.
+		if a, ok := s.activity(wctx, u); ok {
+			act = a
+		}
+		if act != "" {
+			waiting += " (" + act + ")"
 		}
 		if waiting != last {
 			s.emit(Event{Type: EventWaiting, Scope: s.scope, Unit: u.name, Message: waiting})
@@ -235,24 +240,25 @@ func (s *scopeRun) pods(ctx context.Context, u unit) ([]corev1.Pod, error) {
 // activity says what u's pods are doing while it waits: the first problem
 // PodProblems finds, else the first container still waiting and why (such
 // as ContainerCreating while its image is pulled). Empty when there is
-// nothing to say, or the pods cannot be read: a wait is not failed for
-// what is only a progress message.
-func (s *scopeRun) activity(ctx context.Context, u unit) string {
+// nothing to say. It reports false when the pods cannot be read, and the
+// wait then keeps what it last read: a wait is not failed for what is only
+// a progress message, and a read cut off by the deadline is no news.
+func (s *scopeRun) activity(ctx context.Context, u unit) (string, bool) {
 	pods, err := s.pods(ctx, u)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	if pp := PodProblems(pods); len(pp) > 0 {
-		return pp[0].String()
+		return pp[0].String(), true
 	}
 	for _, p := range pods {
 		for _, cs := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
 			if w := cs.State.Waiting; w != nil && w.Reason != "" {
-				return PodProblem{Pod: p.Name, Container: cs.Name, Reason: w.Reason, Message: w.Message}.String()
+				return PodProblem{Pod: p.Name, Container: cs.Name, Reason: w.Reason, Message: w.Message}.String(), true
 			}
 		}
 	}
-	return ""
+	return "", true
 }
 
 // PodProblems lists what pods report as wrong: a container waiting for a
