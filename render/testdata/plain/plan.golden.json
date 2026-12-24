@@ -206,6 +206,9 @@
                 "nodeSelector": {
                   "pool": "gpu"
                 },
+                "securityContext": {
+                  "fsGroup": 10001
+                },
                 "tolerations": [
                   {
                     "effect": "NoSchedule",

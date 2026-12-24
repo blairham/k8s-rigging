@@ -199,6 +199,16 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "fs group",
+			doc: "services:\n  a:\n    image: a\n    kubernetes: {fsGroup: -1}\n" +
+				"  b:\n    image: b\n    kubernetes: {fsGroup: 4294967296}\n" +
+				"  c:\n    image: c\n    kubernetes: {fsGroup: 2000}\n",
+			want: []string{
+				"4:27: services.a.kubernetes.fsGroup: must be a group ID between 0 and 2147483647",
+				"7:27: services.b.kubernetes.fsGroup: must be a group ID between 0 and 2147483647",
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

@@ -30,6 +30,7 @@ services:
       nodeGroup: gpu
       podLabels: {tier: frontend}
       podAnnotations: {example.dev/owner: blog-team}
+      fsGroup: 10001
   worker:
     image: example.dev/blog/worker:2
     dependsOn:

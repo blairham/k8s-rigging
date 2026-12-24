@@ -317,6 +317,10 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 		Volumes:            s.volumes,
 		EnableServiceLinks: &off,
 	}
+	if g := s.svc.Settings.FSGroup; g != nil {
+		fsGroup := *g
+		podSpec.SecurityContext = &corev1.PodSecurityContext{FSGroup: &fsGroup}
+	}
 	if g := s.svc.NodeGroup; g != nil {
 		podSpec.NodeSelector = maps.Clone(g.Labels)
 		for _, t := range g.Taints {

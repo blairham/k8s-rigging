@@ -107,6 +107,10 @@ type Service struct {
 	// Strategy is how a Deployment replaces its pods. Empty means the
 	// cluster's default, a rolling update.
 	Strategy Strategy
+	// FSGroup is a group added to every process in the service's pod and
+	// given ownership of its volumes, so an image that runs as a non-root
+	// user can write its storage. Nil means none.
+	FSGroup *int64
 	// Expose routes HTTP from outside the cluster to the service.
 	Expose []Expose
 }
