@@ -257,7 +257,7 @@ func TestPlanShape(t *testing.T) {
 		)
 	}
 	want := []string{
-		"db 0 rollout Service,StatefulSet false",
+		"db 0 rollout ServiceAccount,Role,RoleBinding,Service,StatefulSet false",
 		"web 0 rollout Service,Deployment,Ingress,PodDisruptionBudget false",
 		"migrate 1 complete Job true",
 		"api 2 rollout Service,Deployment,Ingress false",

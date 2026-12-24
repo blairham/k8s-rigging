@@ -314,6 +314,17 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "leases",
+			doc: "services:\n  web:\n    image: w\n    kubernetes: {leases: {hold: [Bad_Name, a, a], namespace: kube-x}}\n" +
+				"  default:\n    image: d\n    kubernetes: {leases: {read: true}}\n",
+			want: []string{
+				`4:34: services.web.kubernetes.leases.hold[0]: "Bad_Name" is not a valid Lease name`,
+				`4:47: services.web.kubernetes.leases.hold[2]: the Lease "a" is already listed`,
+				`4:62: services.web.kubernetes.leases.namespace: "kube-x" is one of the cluster's own namespaces`,
+				"7:33: services.default.kubernetes.leases: a service named default cannot be granted Leases: its ServiceAccount would be the one every pod in the namespace runs as",
+			},
+		},
+		{
 			name: "pod fields",
 			doc: "services:\n  web:\n    image: w\n    environment: {A: a}\n    kubernetes:\n" +
 				"      podFields: {A: metadata.name, b-c: metadata.name, POD: spec.containers, ID: metadata.uid}\n" +

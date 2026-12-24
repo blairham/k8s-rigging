@@ -321,6 +321,16 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		errorf(l, b, f.ContainerName, p+".containerName", "%q is not a valid container name", out.ContainerName)
 	}
 	out.Namespace = l.namespace(b, p+".namespace", f.Namespace)
+	out.Leases = l.leases(b, p+".leases", f.Leases)
+	if out.Leases.Grants() && strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes") == "default" {
+		errorf(
+			l,
+			b,
+			f.Leases.Read,
+			p+".leases",
+			"a service named default cannot be granted Leases: its ServiceAccount would be the one every pod in the namespace runs as",
+		)
+	}
 	for _, o := range []struct {
 		into *bool
 		key  string
@@ -891,4 +901,25 @@ func (l *loader) namespace(b spec.Block, p string, v at[string]) string {
 		return v.V
 	}
 	return ""
+}
+
+// leases checks a service's lease grants: each held name a valid Lease name,
+// listed once.
+func (l *loader) leases(b spec.Block, p string, f *fileLeases) *Leases {
+	if f == nil {
+		return nil
+	}
+	out := &Leases{Read: f.Read.V, Namespace: l.namespace(b, p+".namespace", f.Namespace)}
+	for i, h := range f.Hold {
+		at := fmt.Sprintf("%s.hold[%d]", p, i)
+		switch {
+		case len(content.IsDNS1123Subdomain(h.V)) > 0:
+			errorf(l, b, h, at, "%q is not a valid Lease name", h.V)
+		case slices.Contains(out.Hold, h.V):
+			errorf(l, b, h, at, "the Lease %q is already listed", h.V)
+		default:
+			out.Hold = append(out.Hold, h.V)
+		}
+	}
+	return out
 }

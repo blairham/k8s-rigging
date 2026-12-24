@@ -71,6 +71,9 @@ type ResolvedService struct {
 	// Namespace is the namespace the service's objects go in: see
 	// [Spec.ServiceNamespace].
 	Namespace string
+	// LeaseNamespace is where the service's lease Role and RoleBinding go,
+	// when it is granted Leases.
+	LeaseNamespace string
 	// Ports are the service's ports with their host ports.
 	Ports []ResolvedPort
 	// Expose are the service's routes, hosts expanded.
@@ -173,6 +176,15 @@ func (r *resolver) service(name string, m spec.Service, k Service) ResolvedServi
 			"the namespace %q is longer than 63 characters: shorten the environment's name or the service's namespace",
 			out.Namespace,
 		)
+	}
+	if k.Leases.Grants() {
+		out.LeaseNamespace = out.Namespace
+		if k.Leases.Namespace != "" {
+			out.LeaseNamespace = r.serviceNamespace(k.Leases.Namespace)
+		}
+		if r.ns != "" && len(content.IsDNS1123Label(out.LeaseNamespace)) > 0 {
+			r.errorf(p+".kubernetes.leases.namespace", "the namespace %q is longer than 63 characters", out.LeaseNamespace)
+		}
 	}
 	if len(m.Environment) > 0 {
 		out.Environment = make(map[string]string, len(m.Environment))
@@ -333,14 +345,16 @@ func (s *Spec) ServiceNamespace(name string) string {
 }
 
 // Namespaces are every namespace the environment uses: its own first, then
-// its services' others, sorted.
+// the others its services and their lease grants name, sorted.
 func (s *Spec) Namespaces() []string {
 	seen := map[string]bool{s.Namespace: true}
 	var more []string
 	for _, svc := range s.Services {
-		if ns := svc.Namespace; ns != "" && !seen[ns] {
-			seen[ns] = true
-			more = append(more, ns)
+		for _, ns := range []string{svc.Namespace, svc.LeaseNamespace} {
+			if ns != "" && !seen[ns] {
+				seen[ns] = true
+				more = append(more, ns)
+			}
 		}
 	}
 	slices.Sort(more)

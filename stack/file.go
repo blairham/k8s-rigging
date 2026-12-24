@@ -46,6 +46,7 @@ type fileService struct {
 	PodFields       map[string]at[string] `yaml:"podFields"`
 	ContainerName   at[string]            `yaml:"containerName"`
 	Namespace       at[string]            `yaml:"namespace"`
+	Leases          *fileLeases           `yaml:"leases"`
 	Annotations     map[string]at[string] `yaml:"annotations"`
 	Headless        at[bool]              `yaml:"headless"`
 	PublishNotReady at[bool]              `yaml:"publishNotReady"`
@@ -135,4 +136,10 @@ type at[T any] struct {
 func (a *at[T]) UnmarshalYAML(n *yaml.Node) error {
 	a.Line, a.Column, a.Set = n.Line, n.Column, true
 	return n.Decode(&a.V)
+}
+
+type fileLeases struct {
+	Hold      []at[string] `yaml:"hold"`
+	Namespace at[string]   `yaml:"namespace"`
+	Read      at[bool]     `yaml:"read"`
 }
