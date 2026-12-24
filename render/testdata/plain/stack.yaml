@@ -38,7 +38,12 @@ services:
             theme: plain
         - {path: /usr/local/bin/warm.sh, content: "#!/bin/sh\nexec /bin/web --warm\n", mode: 0755}
       sidecars:
-        - {name: cache-warmer, image: example.dev/blog/warmer:2}
+        - name: cache-warmer
+          image: example.dev/blog/warmer:2
+          ports: [{name: warm, container: 9102}]
+          readiness: {http: {port: warm, path: /ready}, interval: 2s, retries: 3}
+          resources: {cpuRequest: 20m, memoryLimit: 64Mi}
+        - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8080}]}
   worker:
     image: example.dev/blog/worker:2
     dependsOn:

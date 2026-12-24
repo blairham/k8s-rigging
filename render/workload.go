@@ -126,8 +126,8 @@ func (s *svcRender) container() corev1.Container {
 			Protocol:      protocol(p.Port), //nolint:gosec // a validated port
 		})
 	}
-	c.Resources = s.resources()
-	c.ReadinessProbe = s.probe()
+	c.Resources = s.resources(s.svc.Model.Resources, s.path)
+	c.ReadinessProbe = probe(s.svc.Model.Readiness)
 	s.storage()
 	s.files()
 	c.VolumeMounts = s.mounts
@@ -136,9 +136,9 @@ func (s *svcRender) container() corev1.Container {
 
 // extraContainer renders an init or sidecar container beside main: it runs
 // main's image unless it names its own, starts from main's environment with
-// its own values set over it, and mounts what main mounts. It has no ports,
-// probes or resources of its own.
-func extraContainer(x stack.Container, main corev1.Container) corev1.Container {
+// its own values set over it, and mounts what main mounts. Its ports,
+// readiness and resources are its own, never main's.
+func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, field string) corev1.Container {
 	c := corev1.Container{
 		Name:            x.Name,
 		Image:           main.Image,
@@ -159,6 +159,13 @@ func extraContainer(x stack.Container, main corev1.Container) corev1.Container {
 		c.Env = append(c.Env, corev1.EnvVar{Name: k, Value: v})
 	}
 	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	for _, p := range x.Ports {
+		c.Ports = append(c.Ports, corev1.ContainerPort{
+			Name: p.Name, ContainerPort: int32(p.Container), Protocol: protocol(p), //nolint:gosec // a validated port
+		})
+	}
+	c.ReadinessProbe = probe(x.Readiness)
+	c.Resources = s.resources(x.Resources, s.path+".kubernetes."+field)
 	return c
 }
 
@@ -216,9 +223,8 @@ func (s *svcRender) planned(name string) (secret.Info, bool) {
 	return s.r.in.Secrets.Get(name)
 }
 
-func (s *svcRender) resources() corev1.ResourceRequirements {
+func (s *svcRender) resources(res *spec.Resources, at string) corev1.ResourceRequirements {
 	var out corev1.ResourceRequirements
-	res := s.svc.Model.Resources
 	if res == nil {
 		return out
 	}
@@ -228,7 +234,7 @@ func (s *svcRender) resources() corev1.ResourceRequirements {
 		}
 		q, err := resource.ParseQuantity(v)
 		if err != nil {
-			s.r.errorf(s.path+".resources."+field, "%q is not a quantity", v)
+			s.r.errorf(at+".resources."+field, "%q is not a quantity", v)
 			return
 		}
 		if *list == nil {
@@ -243,8 +249,7 @@ func (s *svcRender) resources() corev1.ResourceRequirements {
 	return out
 }
 
-func (s *svcRender) probe() *corev1.Probe {
-	rd := s.svc.Model.Readiness
+func probe(rd *spec.Readiness) *corev1.Probe {
 	if rd == nil {
 		return nil
 	}
@@ -381,11 +386,11 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 		fsGroup := *g
 		podSpec.SecurityContext = &corev1.PodSecurityContext{FSGroup: &fsGroup}
 	}
-	for _, x := range s.svc.Init {
-		podSpec.InitContainers = append(podSpec.InitContainers, extraContainer(x, c))
+	for i, x := range s.svc.Init {
+		podSpec.InitContainers = append(podSpec.InitContainers, s.extraContainer(x, c, fmt.Sprintf("init[%d]", i)))
 	}
-	for _, x := range s.svc.Sidecars {
-		podSpec.Containers = append(podSpec.Containers, extraContainer(x, c))
+	for i, x := range s.svc.Sidecars {
+		podSpec.Containers = append(podSpec.Containers, s.extraContainer(x, c, fmt.Sprintf("sidecars[%d]", i)))
 	}
 	if g := s.svc.NodeGroup; g != nil {
 		podSpec.NodeSelector = maps.Clone(g.Labels)
@@ -495,7 +500,19 @@ func (s *svcRender) job(pod corev1.PodTemplateSpec) runtime.Object {
 // serviceObject is the Service in front of the pods: headless for a
 // StatefulSet, so each replica keeps a stable name. Nil without ports.
 func (s *svcRender) serviceObject() runtime.Object {
-	if len(s.svc.Ports) == 0 {
+	ports := make([]spec.Port, 0, len(s.svc.Ports))
+	for _, p := range s.svc.Ports {
+		ports = append(ports, p.Port)
+	}
+	for _, sc := range s.svc.Sidecars {
+		for _, p := range sc.Ports {
+			// A sidecar in front of one of the service's ports adds nothing.
+			if !slices.ContainsFunc(ports, func(q spec.Port) bool { return q.Container == p.Container }) {
+				ports = append(ports, p)
+			}
+		}
+	}
+	if len(ports) == 0 {
 		return nil
 	}
 	svc := &corev1.Service{
@@ -507,12 +524,12 @@ func (s *svcRender) serviceObject() runtime.Object {
 		svc.Spec.ClusterIP = corev1.ClusterIPNone
 		svc.Spec.PublishNotReadyAddresses = true
 	}
-	for _, p := range s.svc.Ports {
+	for _, p := range ports {
 		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{
-			Name:       servicePortName(p.Port),
-			Port:       int32(p.Port.Container),                   //nolint:gosec // a validated port
-			TargetPort: intstr.FromInt32(int32(p.Port.Container)), //nolint:gosec // a validated port
-			Protocol:   protocol(p.Port),
+			Name:       servicePortName(p),
+			Port:       int32(p.Container),                   //nolint:gosec // a validated port
+			TargetPort: intstr.FromInt32(int32(p.Container)), //nolint:gosec // a validated port
+			Protocol:   protocol(p),
 		})
 	}
 	return svc

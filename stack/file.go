@@ -50,10 +50,44 @@ type fileService struct {
 
 type fileContainer struct {
 	Environment map[string]at[string] `yaml:"environment"`
+	Readiness   *fileReadiness        `yaml:"readiness"`
+	Resources   *fileResources        `yaml:"resources"`
+	Ports       []filePort            `yaml:"ports"`
 	Entrypoint  []string              `yaml:"entrypoint"`
 	Command     []string              `yaml:"command"`
 	Name        at[string]            `yaml:"name"`
 	Image       at[string]            `yaml:"image"`
+}
+
+type filePort struct {
+	Name      at[string] `yaml:"name"`
+	Container at[int]    `yaml:"container"`
+}
+
+type fileReadiness struct {
+	HTTP        *fileHTTPProbe `yaml:"http"`
+	TCP         *fileTCPProbe  `yaml:"tcp"`
+	Exec        []string       `yaml:"exec"`
+	Interval    at[string]     `yaml:"interval"`
+	Timeout     at[string]     `yaml:"timeout"`
+	StartPeriod at[string]     `yaml:"startPeriod"`
+	Retries     at[int]        `yaml:"retries"`
+}
+
+type fileHTTPProbe struct {
+	Port at[string] `yaml:"port"`
+	Path at[string] `yaml:"path"`
+}
+
+type fileTCPProbe struct {
+	Port at[string] `yaml:"port"`
+}
+
+type fileResources struct {
+	CPURequest    at[string] `yaml:"cpuRequest"`
+	CPULimit      at[string] `yaml:"cpuLimit"`
+	MemoryRequest at[string] `yaml:"memoryRequest"`
+	MemoryLimit   at[string] `yaml:"memoryLimit"`
 }
 
 type fileFile struct {

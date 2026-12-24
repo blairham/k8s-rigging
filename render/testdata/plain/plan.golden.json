@@ -93,6 +93,12 @@
                 "port": 5353,
                 "protocol": "UDP",
                 "targetPort": 5353
+              },
+              {
+                "name": "warm",
+                "port": 9102,
+                "protocol": "TCP",
+                "targetPort": 9102
               }
             ],
             "selector": {
@@ -255,6 +261,89 @@
                     "image": "example.dev/blog/warmer:2",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "cache-warmer",
+                    "ports": [
+                      {
+                        "containerPort": 9102,
+                        "name": "warm",
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "readinessProbe": {
+                      "failureThreshold": 3,
+                      "httpGet": {
+                        "path": "/ready",
+                        "port": "warm"
+                      },
+                      "periodSeconds": 2
+                    },
+                    "resources": {
+                      "limits": {
+                        "memory": "64Mi"
+                      },
+                      "requests": {
+                        "cpu": "20m"
+                      }
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/etc/blog/cert.pem",
+                        "name": "secret-cert-file",
+                        "readOnly": true,
+                        "subPath": "cert.pem"
+                      },
+                      {
+                        "mountPath": "/tmp",
+                        "name": "tmp-0"
+                      },
+                      {
+                        "mountPath": "/var/cache/blog",
+                        "name": "cache",
+                        "readOnly": true
+                      },
+                      {
+                        "mountPath": "/etc/blog/blog.yaml",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "etc_blog_blog.yaml"
+                      },
+                      {
+                        "mountPath": "/usr/local/bin/warm.sh",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "usr_local_bin_warm.sh"
+                      }
+                    ]
+                  },
+                  {
+                    "env": [
+                      {
+                        "name": "API_KEY",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "api",
+                            "name": "blog-keys"
+                          }
+                        }
+                      },
+                      {
+                        "name": "MODE",
+                        "value": "production"
+                      },
+                      {
+                        "name": "SELF",
+                        "value": "demo"
+                      }
+                    ],
+                    "image": "example.dev/blog/tls-proxy:1",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "tls-proxy",
+                    "ports": [
+                      {
+                        "containerPort": 8080,
+                        "name": "http",
+                        "protocol": "TCP"
+                      }
+                    ],
                     "resources": {},
                     "volumeMounts": [
                       {
