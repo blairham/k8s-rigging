@@ -15,7 +15,7 @@ services:
       SELF: ${rigging:environment}
     secrets:
       API_KEY: {ref: blog-keys, key: api}
-      CERT_FILE: {ref: blog-keys, key: cert, file: /etc/blog/cert.pem}
+      CERT_FILE: {ref: blog-keys, key: cert, file: /etc/blog/cert.pem, mode: 0440}
     volumes:
       - {type: tmpfs, target: /tmp}
       - {type: volume, source: cache, target: /var/cache/blog, readOnly: true}
