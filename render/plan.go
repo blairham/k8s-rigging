@@ -38,6 +38,7 @@ type Plan struct {
 	clusterID string
 	namespace string
 	images    []string
+	more      []string // the services' other namespaces, sorted
 	workload  []Unit
 	host      []Unit
 	layered   bool
@@ -61,6 +62,10 @@ func (p *Plan) ClusterID() string { return p.clusterID }
 
 // Namespace is the environment's namespace in its own cluster.
 func (p *Plan) Namespace() string { return p.namespace }
+
+// Namespaces are every namespace the environment's objects go in: its own
+// first, then the ones its services name, sorted.
+func (p *Plan) Namespaces() []string { return append([]string{p.namespace}, p.more...) }
 
 // Env names the environment.
 func (p *Plan) Env() identity.Env { return p.env }
@@ -154,12 +159,13 @@ func (p *Plan) MarshalJSON() ([]byte, error) {
 		Env       identity.Env `json:"env"`
 		ClusterID string       `json:"clusterID"`
 		Namespace string       `json:"namespace"`
+		More      []string     `json:"serviceNamespaces,omitempty"`
 		Images    []string     `json:"images"`
 		Workload  []unitJSON   `json:"workload"`
 		Host      []unitJSON   `json:"host"`
 		Layered   bool         `json:"layered"`
 	}{
-		ClusterID: p.clusterID, Namespace: p.namespace, Images: p.images,
+		ClusterID: p.clusterID, Namespace: p.namespace, More: p.more, Images: p.images,
 		Workload: units(p.workload), Host: units(p.host), Env: p.env, Layered: p.layered,
 	})
 }

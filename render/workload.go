@@ -102,7 +102,11 @@ func (r *renderer) service(svc stack.ResolvedService) *Unit {
 }
 
 func (s *svcRender) meta(name string) metav1.ObjectMeta {
-	return metav1.ObjectMeta{Name: name, Namespace: s.r.spec.Namespace, Labels: maps.Clone(s.labels)}
+	return metav1.ObjectMeta{
+		Name:      name,
+		Namespace: cmp.Or(s.svc.Namespace, s.r.spec.Namespace),
+		Labels:    maps.Clone(s.labels),
+	}
 }
 
 // objectMeta is meta for the service's workload and its Service, which

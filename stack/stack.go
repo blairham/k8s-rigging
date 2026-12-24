@@ -114,6 +114,10 @@ type Service struct {
 	// ContainerName names the service's own container. Empty means the
 	// service's name.
 	ContainerName string
+	// Namespace is the namespace the service lives in, a name the stack
+	// chooses. Empty means the environment's own namespace. See
+	// [Spec.ServiceNamespace] for the namespace it becomes on a cluster.
+	Namespace string
 	// Annotations are set on the service's workload and its Service.
 	Annotations map[string]string
 	// Headless gives a Deployment's Service no virtual IP, so the service's

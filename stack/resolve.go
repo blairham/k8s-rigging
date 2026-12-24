@@ -68,6 +68,9 @@ type ResolvedService struct {
 	NodeGroup *capability.NodeGroup
 	// Name is the service's name.
 	Name string
+	// Namespace is the namespace the service's objects go in: see
+	// [Spec.ServiceNamespace].
+	Namespace string
 	// Ports are the service's ports with their host ports.
 	Ports []ResolvedPort
 	// Expose are the service's routes, hosts expanded.
@@ -111,11 +114,12 @@ func Resolve(s *Stack, in ResolveInput) (*Spec, error) {
 	if id == (identity.Identity{}) {
 		id = identity.Default()
 	}
-	r := &resolver{in: in, id: id}
+	r := &resolver{in: in, id: id, isolation: s.Isolation}
 	ns, err := id.Namespace(in.Env)
 	if err != nil {
 		r.errorf("", "%v", err)
 	}
+	r.ns = ns
 	labels := id.Labels(in.Env)
 	r.values = map[Token]string{
 		TokenEnvironment: labels[id.EnvironmentLabel()],
@@ -148,10 +152,12 @@ func Resolve(s *Stack, in ResolveInput) (*Spec, error) {
 }
 
 type resolver struct {
-	values   map[Token]string
-	id       identity.Identity
-	problems []spec.Problem
-	in       ResolveInput
+	values    map[Token]string
+	id        identity.Identity
+	ns        string
+	isolation Isolation
+	problems  []spec.Problem
+	in        ResolveInput
 }
 
 func (r *resolver) errorf(path, format string, args ...any) {
@@ -160,7 +166,14 @@ func (r *resolver) errorf(path, format string, args ...any) {
 
 func (r *resolver) service(name string, m spec.Service, k Service) ResolvedService {
 	p := "services." + name
-	out := ResolvedService{Name: name, Model: m, Settings: k}
+	out := ResolvedService{Name: name, Model: m, Settings: k, Namespace: r.serviceNamespace(k.Namespace)}
+	if r.ns != "" && len(content.IsDNS1123Label(out.Namespace)) > 0 {
+		r.errorf(
+			p+".kubernetes.namespace",
+			"the namespace %q is longer than 63 characters: shorten the environment's name or the service's namespace",
+			out.Namespace,
+		)
+	}
 	if len(m.Environment) > 0 {
 		out.Environment = make(map[string]string, len(m.Environment))
 		for key, v := range m.Environment {
@@ -291,4 +304,45 @@ func group(levels map[string]int) [][]string {
 		out[l] = append(out[l], name)
 	}
 	return out
+}
+
+// serviceNamespace places a service's namespace. With a control plane of
+// its own the environment has the whole cluster, so a namespace is used as
+// written; on a shared cluster it is prefixed with the environment's own
+// namespace, so two environments never meet in one. No namespace is the
+// environment's own.
+func (r *resolver) serviceNamespace(ns string) string {
+	switch {
+	case ns == "":
+		return r.ns
+	case r.isolation == IsolationDedicated:
+		return ns
+	default:
+		return r.ns + "-" + ns
+	}
+}
+
+// ServiceNamespace is the namespace the named service's objects go in. It
+// is the environment's namespace for a service that names none, or one
+// that is not in the stack.
+func (s *Spec) ServiceNamespace(name string) string {
+	if svc, ok := s.Services[name]; ok && svc.Namespace != "" {
+		return svc.Namespace
+	}
+	return s.Namespace
+}
+
+// Namespaces are every namespace the environment uses: its own first, then
+// its services' others, sorted.
+func (s *Spec) Namespaces() []string {
+	seen := map[string]bool{s.Namespace: true}
+	var more []string
+	for _, svc := range s.Services {
+		if ns := svc.Namespace; ns != "" && !seen[ns] {
+			seen[ns] = true
+			more = append(more, ns)
+		}
+	}
+	slices.Sort(more)
+	return append([]string{s.Namespace}, more...)
 }

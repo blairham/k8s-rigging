@@ -320,6 +320,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	if f.ContainerName.Set && len(content.IsDNS1123Label(out.ContainerName)) > 0 {
 		errorf(l, b, f.ContainerName, p+".containerName", "%q is not a valid container name", out.ContainerName)
 	}
+	out.Namespace = l.namespace(b, p+".namespace", f.Namespace)
 	for _, o := range []struct {
 		into *bool
 		key  string
@@ -874,4 +875,20 @@ func (l *loader) secretRef(p string, ref spec.SecretRef) {
 			Message: fmt.Sprintf("secret %q holds %s: choose one with key", ref.Ref, strings.Join(keys, ", ")),
 		})
 	}
+}
+
+// namespace checks a service's namespace: a DNS label that is not one of
+// the cluster's own (kube-*). Whether it fits once placed is decided at
+// resolve, where the environment's namespace is known.
+func (l *loader) namespace(b spec.Block, p string, v at[string]) string {
+	switch {
+	case !v.Set:
+	case len(content.IsDNS1123Label(v.V)) > 0:
+		errorf(l, b, v, p, "%q is not a valid namespace name", v.V)
+	case strings.HasPrefix(v.V, "kube-"):
+		errorf(l, b, v, p, "%q is one of the cluster's own namespaces", v.V)
+	default:
+		return v.V
+	}
+	return ""
 }

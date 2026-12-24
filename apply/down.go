@@ -57,10 +57,41 @@ func Down(ctx context.Context, id identity.Identity, env identity.Env, t Targets
 			return a.res, err
 		}
 	}
+	more, err := a.serviceNamespaces(ctx, t.Workload, ns)
+	if err != nil {
+		return a.res, err
+	}
 	if err := a.scope(t.Workload, identity.ScopeWorkload, ns).down(ctx); err != nil {
 		return a.res, err
 	}
+	for _, n := range more {
+		if err := a.dropNamespace(ctx, t.Workload, n, opts.Wait); err != nil {
+			return a.res, err
+		}
+	}
 	return a.res, a.dropNamespace(ctx, t.Workload, ns, opts.Wait)
+}
+
+// serviceNamespaces are the namespaces besides its own that carry the
+// environment's labels: the ones its services lived in. Each is checked
+// against Protect before anything is deleted.
+func (a *run) serviceNamespaces(ctx context.Context, t *Target, own string) ([]string, error) {
+	sel := metav1.ListOptions{LabelSelector: labels.SelectorFromSet(a.id.Labels(a.env)).String()}
+	list, err := namespaces(t).List(ctx, sel)
+	if err != nil {
+		return nil, &ScanError{Err: err}
+	}
+	var out []string
+	for _, n := range list.Items {
+		if name := n.GetName(); name != own {
+			if err := a.protect(name); err != nil {
+				return nil, err
+			}
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // down deletes the scope's members and its parent.

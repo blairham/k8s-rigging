@@ -305,6 +305,15 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "service namespace",
+			doc: "services:\n  web:\n    image: w\n    kubernetes: {namespace: Web}\n" +
+				"  api:\n    image: a\n    kubernetes: {namespace: kube-system}\n",
+			want: []string{
+				`4:29: services.web.kubernetes.namespace: "Web" is not a valid namespace name`,
+				`7:29: services.api.kubernetes.namespace: "kube-system" is one of the cluster's own namespaces`,
+			},
+		},
+		{
 			name: "pod fields",
 			doc: "services:\n  web:\n    image: w\n    environment: {A: a}\n    kubernetes:\n" +
 				"      podFields: {A: metadata.name, b-c: metadata.name, POD: spec.containers, ID: metadata.uid}\n" +

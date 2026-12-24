@@ -45,6 +45,7 @@ type fileService struct {
 	FSGroup         at[int64]             `yaml:"fsGroup"`
 	PodFields       map[string]at[string] `yaml:"podFields"`
 	ContainerName   at[string]            `yaml:"containerName"`
+	Namespace       at[string]            `yaml:"namespace"`
 	Annotations     map[string]at[string] `yaml:"annotations"`
 	Headless        at[bool]              `yaml:"headless"`
 	PublishNotReady at[bool]              `yaml:"publishNotReady"`

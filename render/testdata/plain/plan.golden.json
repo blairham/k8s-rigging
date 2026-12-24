@@ -11,6 +11,9 @@
   ],
   "layered": false,
   "namespace": "rigging-demo-alice",
+  "serviceNamespaces": [
+    "rigging-demo-alice-front"
+  ],
   "workload": [
     {
       "level": 0,
@@ -28,7 +31,7 @@
               "rigging.io/service": "web"
             },
             "name": "web-cache",
-            "namespace": "rigging-demo-alice"
+            "namespace": "rigging-demo-alice-front"
           },
           "spec": {
             "accessModes": [
@@ -58,7 +61,7 @@
               "rigging.io/service": "web"
             },
             "name": "web-files",
-            "namespace": "rigging-demo-alice"
+            "namespace": "rigging-demo-alice-front"
           }
         },
         {
@@ -76,7 +79,7 @@
               "rigging.io/service": "web"
             },
             "name": "web",
-            "namespace": "rigging-demo-alice"
+            "namespace": "rigging-demo-alice-front"
           },
           "spec": {
             "clusterIP": "None",
@@ -127,7 +130,7 @@
               "rigging.io/service": "web"
             },
             "name": "web",
-            "namespace": "rigging-demo-alice"
+            "namespace": "rigging-demo-alice-front"
           },
           "spec": {
             "replicas": 2,

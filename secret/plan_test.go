@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/cryptotest"
+	"testing/fstest"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -271,4 +272,109 @@ func TestPlanNeverPrintsValues(t *testing.T) {
 	if !strings.Contains(shown, "web-tls") {
 		t.Error("the output does not even name the secrets")
 	}
+}
+
+// namespaced is a fake Reader over Secrets keyed "<namespace>/<name>".
+type namespaced map[string]*corev1.Secret
+
+func (c namespaced) Secret(_ context.Context, ns, name string) (*corev1.Secret, error) {
+	return c[ns+"/"+name], nil
+}
+
+// splitSpec has db in its own namespace, sharing db-password with migrate,
+// which stays in the environment's, and app reading an external Secret
+// from a namespace of its own.
+func splitSpec(t *testing.T) *stack.Spec {
+	t.Helper()
+	doc := "kubernetes:\n  secrets:\n    db-password: {generate: {length: 24}}\n" +
+		"services:\n" +
+		"  db:\n    image: d\n    secrets: {PASSWORD: {ref: db-password}}\n    kubernetes: {namespace: data}\n" +
+		"  migrate:\n    image: m\n    secrets: {PASSWORD: {ref: db-password}}\n" +
+		"  app:\n    image: a\n    secrets: {UPSTREAM: {ref: shared-upstream, key: url}}\n    kubernetes: {namespace: edge}\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+// TestPlanWritesEachConsumersNamespace: a Secret is written, with one set of
+// values, to the environment's namespace and every namespace a service that
+// uses it lives in, and an external one is looked for where its user is.
+func TestPlanWritesEachConsumersNamespace(t *testing.T) {
+	spec := splitSpec(t)
+	up := external()
+	c := namespaced{"rigging-demo-edge/shared-upstream": up}
+	p, err := secret.Plan(t.Context(), spec, nsDeps(c), secret.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var where []string
+	values := map[string]bool{}
+	for _, o := range p.Objects(spec.Identity, spec.Env) {
+		if o.Name == "db-password" {
+			where = append(where, o.Namespace)
+			values[string(o.Data["value"])] = true
+		}
+	}
+	if want := []string{"rigging-demo", "rigging-demo-data"}; !reflect.DeepEqual(where, want) || len(values) != 1 {
+		t.Errorf("db-password written to %v with %d values, want %v with one", where, len(values), want)
+	}
+	if i, _ := p.Get("db-password"); !reflect.DeepEqual(i.Namespaces, []string{"rigging-demo", "rigging-demo-data"}) {
+		t.Errorf("db-password info namespaces = %v", i.Namespaces)
+	}
+	if i, ok := p.Get("shared-upstream"); !ok || !reflect.DeepEqual(i.Namespaces, []string{"rigging-demo-edge"}) {
+		t.Errorf("shared-upstream info = %+v", i)
+	}
+	if _, err := secret.Plan(
+		t.Context(),
+		spec,
+		nsDeps(namespaced{"rigging-demo/shared-upstream": up}),
+		secret.Options{},
+	); err == nil ||
+		!strings.Contains(err.Error(), "rigging-demo-edge") {
+		t.Errorf("an external Secret in the wrong namespace: got %v", err)
+	}
+}
+
+// TestPlanCopiesToANewNamespace: when a copy is missing in one namespace,
+// the values of the existing one are kept and written there too.
+func TestPlanCopiesToANewNamespace(t *testing.T) {
+	spec := splitSpec(t)
+	old := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "db-password", Labels: map[string]string{identity.ManagedByLabel: "rigging"}},
+		Type:       corev1.SecretTypeOpaque,
+		Data:       map[string][]byte{"value": []byte(strings.Repeat("x", 24))},
+	}
+	c := namespaced{"rigging-demo/db-password": old, "rigging-demo-edge/shared-upstream": external()}
+	p, err := secret.Plan(t.Context(), spec, nsDeps(c), secret.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, _ := p.Get("db-password"); i.Action != secret.Replace {
+		t.Errorf("action = %s, want replace", i.Action)
+	}
+	for _, o := range p.Objects(spec.Identity, spec.Env) {
+		if o.Name == "db-password" && string(o.Data["value"]) != strings.Repeat("x", 24) {
+			t.Errorf("%s/db-password was given a new value", o.Namespace)
+		}
+	}
+	c["rigging-demo-data/db-password"] = old
+	p, err = secret.Plan(t.Context(), spec, nsDeps(c), secret.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, _ := p.Get("db-password"); i.Action != secret.Keep {
+		t.Errorf("with both copies: action = %s, want keep", i.Action)
+	}
+}
+
+func nsDeps(c namespaced) secret.Deps {
+	d := deps(cluster{}, epoch())
+	d.Reader = c
+	return d
 }

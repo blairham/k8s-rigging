@@ -188,15 +188,19 @@ func Apply(ctx context.Context, plan *render.Plan, secrets []*corev1.Secret, t T
 	}
 	a := newRun(plan.Identity(), plan.Env(), opts)
 	ns := plan.Namespace()
-	if err := a.protect(ns); err != nil {
-		return nil, err
+	for _, n := range plan.Namespaces() {
+		if err := a.protect(n); err != nil {
+			return nil, err
+		}
 	}
 	first, err := secretUnit(secrets)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.namespace(ctx, t.Workload, ns); err != nil {
-		return a.res, err
+	for _, n := range plan.Namespaces() {
+		if err := a.namespace(ctx, t.Workload, n); err != nil {
+			return a.res, err
+		}
 	}
 	work := append([]unit{first}, units(plan.Units(identity.ScopeWorkload))...)
 	if err := a.scope(t.Workload, identity.ScopeWorkload, ns).apply(ctx, work); err != nil {
