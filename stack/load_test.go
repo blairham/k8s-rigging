@@ -237,6 +237,26 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "init and sidecar containers",
+			doc: "services:\n  web:\n    image: w\n    kubernetes:\n" +
+				"      init:\n        - {image: x}\n        - {name: Bad_Name}\n        - {name: web}\n" +
+				"        - {name: setup, image: \"\"}\n" +
+				"      sidecars:\n        - {name: setup}\n" +
+				"        - {name: proxy, environment: {1BAD: x, URL: \"${rigging:nope}\"}}\n" +
+				"  once:\n    image: o\n    kubernetes:\n      kind: Job\n      sidecars: [{name: log}]\n",
+			want: []string{
+				"5:7: services.web.kubernetes.init[0].name: a name is required",
+				`7:18: services.web.kubernetes.init[1].name: "Bad_Name" is not a valid container name`,
+				`8:18: services.web.kubernetes.init[2].name: the pod already has a container named "web"`,
+				`9:32: services.web.kubernetes.init[3].image: an image must not be empty: leave it out to run the service's image`,
+				`11:18: services.web.kubernetes.sidecars[0].name: the pod already has a container named "setup"`,
+				`12:45: services.web.kubernetes.sidecars[1].environment.1BAD: "1BAD" is not a valid environment variable name`,
+				`12:53: services.web.kubernetes.sidecars[1].environment.URL: unknown token "${rigging:nope}"; ` +
+					"the tokens are ${rigging:environment}, ${rigging:namespace}, ${rigging:owner}",
+				"17:25: services.once.kubernetes.sidecars: a Job cannot have sidecars: a sidecar never exits, so the Job would never complete",
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

@@ -537,9 +537,110 @@
                       }
                     ],
                     "resources": {}
+                  },
+                  {
+                    "command": [
+                      "/bin/api-metrics"
+                    ],
+                    "env": [
+                      {
+                        "name": "LOG_LEVEL",
+                        "value": "info"
+                      },
+                      {
+                        "name": "METRICS_ENV",
+                        "value": "demo"
+                      },
+                      {
+                        "name": "SELF_NAMESPACE",
+                        "value": "rigging-demo-alice"
+                      },
+                      {
+                        "name": "TLS_CERT",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "tls.crt",
+                            "name": "web-tls"
+                          }
+                        }
+                      },
+                      {
+                        "name": "TOKEN",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "value",
+                            "name": "api-token"
+                          }
+                        }
+                      },
+                      {
+                        "name": "UPSTREAM",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "url",
+                            "name": "shared-upstream"
+                          }
+                        }
+                      }
+                    ],
+                    "image": "registry.example.dev/shop/api:0123abcd",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "metrics",
+                    "resources": {}
                   }
                 ],
                 "enableServiceLinks": false,
+                "initContainers": [
+                  {
+                    "args": [
+                      "--host",
+                      "db",
+                      "--port",
+                      "5432"
+                    ],
+                    "env": [
+                      {
+                        "name": "LOG_LEVEL",
+                        "value": "debug"
+                      },
+                      {
+                        "name": "SELF_NAMESPACE",
+                        "value": "rigging-demo-alice"
+                      },
+                      {
+                        "name": "TLS_CERT",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "tls.crt",
+                            "name": "web-tls"
+                          }
+                        }
+                      },
+                      {
+                        "name": "TOKEN",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "value",
+                            "name": "api-token"
+                          }
+                        }
+                      },
+                      {
+                        "name": "UPSTREAM",
+                        "valueFrom": {
+                          "secretKeyRef": {
+                            "key": "url",
+                            "name": "shared-upstream"
+                          }
+                        }
+                      }
+                    ],
+                    "image": "example.dev/tools/wait:1",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "wait-for-db",
+                    "resources": {}
+                  }
+                ],
                 "nodeSelector": {
                   "pool": "general"
                 }

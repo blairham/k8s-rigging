@@ -44,6 +44,16 @@ type fileService struct {
 	Strategy       at[string]            `yaml:"strategy"`
 	FSGroup        at[int64]             `yaml:"fsGroup"`
 	Files          []fileFile            `yaml:"files"`
+	Init           []fileContainer       `yaml:"init"`
+	Sidecars       []fileContainer       `yaml:"sidecars"`
+}
+
+type fileContainer struct {
+	Environment map[string]at[string] `yaml:"environment"`
+	Entrypoint  []string              `yaml:"entrypoint"`
+	Command     []string              `yaml:"command"`
+	Name        at[string]            `yaml:"name"`
+	Image       at[string]            `yaml:"image"`
 }
 
 type fileFile struct {

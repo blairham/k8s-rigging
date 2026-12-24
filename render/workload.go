@@ -134,6 +134,34 @@ func (s *svcRender) container() corev1.Container {
 	return c
 }
 
+// extraContainer renders an init or sidecar container beside main: it runs
+// main's image unless it names its own, starts from main's environment with
+// its own values set over it, and mounts what main mounts. It has no ports,
+// probes or resources of its own.
+func extraContainer(x stack.Container, main corev1.Container) corev1.Container {
+	c := corev1.Container{
+		Name:            x.Name,
+		Image:           main.Image,
+		ImagePullPolicy: corev1.PullIfNotPresent,
+		Command:         slices.Clone(x.Entrypoint),
+		Args:            slices.Clone(x.Command),
+		VolumeMounts:    slices.Clone(main.VolumeMounts),
+	}
+	if x.Image != "" {
+		c.Image = x.Image
+	}
+	for i := range main.Env {
+		if _, over := x.Environment[main.Env[i].Name]; !over {
+			c.Env = append(c.Env, *main.Env[i].DeepCopy())
+		}
+	}
+	for k, v := range x.Environment {
+		c.Env = append(c.Env, corev1.EnvVar{Name: k, Value: v})
+	}
+	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	return c
+}
+
 func protocol(p spec.Port) corev1.Protocol {
 	if p.Protocol == spec.UDP {
 		return corev1.ProtocolUDP
@@ -352,6 +380,12 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 	if g := s.svc.Settings.FSGroup; g != nil {
 		fsGroup := *g
 		podSpec.SecurityContext = &corev1.PodSecurityContext{FSGroup: &fsGroup}
+	}
+	for _, x := range s.svc.Init {
+		podSpec.InitContainers = append(podSpec.InitContainers, extraContainer(x, c))
+	}
+	for _, x := range s.svc.Sidecars {
+		podSpec.Containers = append(podSpec.Containers, extraContainer(x, c))
 	}
 	if g := s.svc.NodeGroup; g != nil {
 		podSpec.NodeSelector = maps.Clone(g.Labels)
