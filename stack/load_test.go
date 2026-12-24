@@ -177,6 +177,16 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "strategy",
+			doc: "services:\n  a:\n    image: a\n    kubernetes: {strategy: Replace}\n" +
+				"  b:\n    image: b\n    kubernetes: {kind: StatefulSet, strategy: Recreate}\n" +
+				"  c:\n    image: c\n    kubernetes: {strategy: RollingUpdate}\n",
+			want: []string{
+				`4:28: services.a.kubernetes.strategy: "Replace" is not a strategy: use RollingUpdate or Recreate`,
+				"7:47: services.b.kubernetes.strategy: only a Deployment has a strategy, and this service is a StatefulSet",
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

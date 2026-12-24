@@ -274,6 +274,15 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	default:
 		errorf(l, b, f.Kind, p+".kind", "%q is not a workload kind: use %s, %s or %s", k, Deployment, StatefulSet, Job)
 	}
+	switch st := Strategy(f.Strategy.V); {
+	case !f.Strategy.Set:
+	case st != RollingUpdate && st != Recreate:
+		errorf(l, b, f.Strategy, p+".strategy", "%q is not a strategy: use %s or %s", st, RollingUpdate, Recreate)
+	case out.Kind != Deployment:
+		errorf(l, b, f.Strategy, p+".strategy", "only a Deployment has a strategy, and this service is a %s", out.Kind)
+	default:
+		out.Strategy = st
+	}
 	if out.NodeGroup != "" && len(content.IsDNS1123Label(out.NodeGroup)) > 0 {
 		errorf(l, b, f.NodeGroup, p+".nodeGroup", "%q is not a valid node group name", out.NodeGroup)
 	}

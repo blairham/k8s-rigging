@@ -279,7 +279,9 @@
                 "rigging.io/service": "worker"
               }
             },
-            "strategy": {},
+            "strategy": {
+              "type": "Recreate"
+            },
             "template": {
               "metadata": {
                 "annotations": {

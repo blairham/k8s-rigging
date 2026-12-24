@@ -41,6 +41,7 @@ type fileService struct {
 	Expose         []fileExpose          `yaml:"expose"`
 	Kind           at[string]            `yaml:"kind"`
 	NodeGroup      at[string]            `yaml:"nodeGroup"`
+	Strategy       at[string]            `yaml:"strategy"`
 }
 
 type fileStorage struct {
