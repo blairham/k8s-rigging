@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.0](https://github.com/blairham/k8s-rigging/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **render:** rendered pods change, so every workload rolls once on the next apply, and a pod that relied on its API token without holding Leases, on escalating privileges, or a sidecar that read the service's claims needs the matching opt-out.
+
+### Added
+
+* **capability:** serve Ingress through the cluster's default class ([#41](https://github.com/blairham/k8s-rigging/issues/41)) ([d78fb8b](https://github.com/blairham/k8s-rigging/commit/d78fb8bad5cddc41cd9100f5d797a95461baf301))
+* **render:** grant a service the Leases it holds or reads ([#40](https://github.com/blairham/k8s-rigging/issues/40)) ([79890a3](https://github.com/blairham/k8s-rigging/commit/79890a376ca3fc6ef7147c4834c54b83b5276e90))
+* **render:** harden every pod by default ([#49](https://github.com/blairham/k8s-rigging/issues/49)) ([e626f31](https://github.com/blairham/k8s-rigging/commit/e626f31520e4262bc0e25eebf68e94609267bfc6))
+* **render:** label a service's objects with app.kubernetes.io/name ([#42](https://github.com/blairham/k8s-rigging/issues/42)) ([c080d12](https://github.com/blairham/k8s-rigging/commit/c080d1289ece2ab479e1513fd797a9c47058518a))
+* **render:** let a service live in a namespace of its own ([#39](https://github.com/blairham/k8s-rigging/issues/39)) ([0bdcaf6](https://github.com/blairham/k8s-rigging/commit/0bdcaf6c5fb79ad07414f69adc1ac2f04209906b))
+* **render:** let the caller annotate a service's pod template ([#46](https://github.com/blairham/k8s-rigging/issues/46)) ([c679e82](https://github.com/blairham/k8s-rigging/commit/c679e82887bcef36f2c9db7ab499e41c9b79b212))
+* **render:** pull an image again when its tag is re-pushed ([#44](https://github.com/blairham/k8s-rigging/issues/44)) ([fb4eb11](https://github.com/blairham/k8s-rigging/commit/fb4eb11c486d3c719c35b00f5edfc6f10a0217cf))
+* **stack:** bound a service's ephemeral storage ([#45](https://github.com/blairham/k8s-rigging/issues/45)) ([2242442](https://github.com/blairham/k8s-rigging/commit/2242442ef1b8bd42e90e3d197bd7620d24a5b518))
+* **stack:** let the caller name the environment's namespace ([#43](https://github.com/blairham/k8s-rigging/issues/43)) ([3cbd8b5](https://github.com/blairham/k8s-rigging/commit/3cbd8b5bd3a5038685fffd90ada08e69f40752d3))
+
+
+### Fixed
+
+* **render:** declare a sidecar's port on the sidecar alone ([#48](https://github.com/blairham/k8s-rigging/issues/48)) ([79d8d9f](https://github.com/blairham/k8s-rigging/commit/79d8d9f840bc798452f93a3fa8bcbb0e84e15123))
+* **stack:** refuse Deployment replicas that would share a claim ([#47](https://github.com/blairham/k8s-rigging/issues/47)) ([340984b](https://github.com/blairham/k8s-rigging/commit/340984b8c9993b7014f07bdc72f22548e3088eb9))
+
 ## [0.3.0](https://github.com/blairham/k8s-rigging/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
