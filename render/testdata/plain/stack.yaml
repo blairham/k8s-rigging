@@ -30,6 +30,10 @@ services:
       nodeGroup: gpu
       podLabels: {tier: frontend}
       podAnnotations: {example.dev/owner: blog-team}
+      annotations: {example.dev/runbook: blog-web}
+      containerName: app
+      headless: true
+      publishNotReady: true
       fsGroup: 10001
       files:
         - path: /etc/blog/blog.yaml
