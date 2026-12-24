@@ -467,6 +467,13 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 	if annotations == nil {
 		annotations = map[string]string{}
 	}
+	for k, v := range s.r.in.PodAnnotations[s.svc.Name] {
+		if k == id.ContentHashAnnotation() {
+			s.r.errorf(s.path, "pod annotation %q is written by k8s-rigging", k)
+			continue
+		}
+		annotations[k] = v
+	}
 	annotations[id.ContentHashAnnotation()] = s.contentHash()
 	off := false
 	podSpec := corev1.PodSpec{
