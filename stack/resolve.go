@@ -257,7 +257,7 @@ func (r *resolver) expose(p string, routes []Expose) []Expose {
 	if len(routes) == 0 {
 		return nil
 	}
-	if r.in.Capabilities.IngressClass == "" {
+	if !r.in.Capabilities.ServesIngress() {
 		r.errorf(p+".kubernetes.expose", "the cluster serves no Ingress")
 	}
 	out := make([]Expose, 0, len(routes))

@@ -632,11 +632,14 @@ func (s *svcRender) ingress() runtime.Object {
 	if len(s.svc.Expose) == 0 {
 		return nil
 	}
-	class := s.r.spec.Capabilities.IngressClass
 	ing := &networkingv1.Ingress{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "networking.k8s.io/v1", Kind: "Ingress"},
 		ObjectMeta: s.meta(s.svc.Name),
-		Spec:       networkingv1.IngressSpec{IngressClassName: &class},
+	}
+	// No class names the cluster's default; an empty string would name a
+	// class called "", which nothing serves.
+	if class := s.r.spec.Capabilities.IngressClass; class != "" {
+		ing.Spec.IngressClassName = &class
 	}
 	prefix := networkingv1.PathTypePrefix
 	tls := map[string][]string{} // secret -> hosts
