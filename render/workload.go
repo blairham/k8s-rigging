@@ -59,6 +59,9 @@ func (r *renderer) service(svc stack.ResolvedService) *Unit {
 	s.labels = r.id.Labels(r.spec.Env)
 	s.labels[r.id.ServiceLabel()] = svc.Name
 	s.labels[r.id.LevelLabel()] = strconv.Itoa(svc.Level)
+	// The recommended label, which tools that know nothing of the identity
+	// select a service's pods by.
+	s.labels[nameLabel] = svc.Name
 	before := len(r.problems)
 
 	container := s.container()
