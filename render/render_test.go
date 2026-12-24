@@ -579,3 +579,35 @@ func TestIngressOnTheDefaultClass(t *testing.T) {
 		t.Error("no Ingress was rendered")
 	}
 }
+
+// TestPullPolicies: a loaded image is never pulled, a repushed one always,
+// and any other when the node lacks it.
+func TestPullPolicies(t *testing.T) {
+	doc := "services:\n  a:\n    image: x/a:1\n  b:\n    image: x/b:1\n  c:\n    image: x/c:1\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := render.Render(sp, render.Inputs{Loaded: []string{"x/a:1"}, Repushed: []string{"x/b:1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"a": "Never", "b": "Always", "c": "IfNotPresent"}
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if o.GetKind() != "Deployment" {
+				continue
+			}
+			cs, _, _ := unstructured.NestedSlice(o.Object, "spec", "template", "spec", "containers")
+			c, _ := cs[0].(map[string]any)
+			got := c["imagePullPolicy"]
+			if got != want[u.Service()] {
+				t.Errorf("%s: imagePullPolicy = %v, want %s", u.Service(), got, want[u.Service()])
+			}
+		}
+	}
+}

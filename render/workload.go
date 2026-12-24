@@ -155,10 +155,14 @@ func (s *svcRender) container() corev1.Container {
 }
 
 // pullPolicy is how a container gets ref: never pulled when the caller
-// loaded it onto the nodes, otherwise pulled when the node lacks it.
+// loaded it onto the nodes, always when its tag is pushed again, otherwise
+// pulled when the node lacks it.
 func (r *renderer) pullPolicy(ref string) corev1.PullPolicy {
-	if slices.Contains(r.in.Loaded, ref) {
+	switch {
+	case slices.Contains(r.in.Loaded, ref):
 		return corev1.PullNever
+	case slices.Contains(r.in.Repushed, ref):
+		return corev1.PullAlways
 	}
 	return corev1.PullIfNotPresent
 }
