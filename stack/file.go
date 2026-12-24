@@ -43,6 +43,13 @@ type fileService struct {
 	NodeGroup      at[string]            `yaml:"nodeGroup"`
 	Strategy       at[string]            `yaml:"strategy"`
 	FSGroup        at[int64]             `yaml:"fsGroup"`
+	Files          []fileFile            `yaml:"files"`
+}
+
+type fileFile struct {
+	Path    at[string] `yaml:"path"`
+	Content at[string] `yaml:"content"`
+	Mode    at[int]    `yaml:"mode"`
 }
 
 type fileStorage struct {

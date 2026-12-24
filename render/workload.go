@@ -44,7 +44,7 @@ type svcRender struct {
 	volumes []corev1.Volume
 	mounts  []corev1.VolumeMount
 	claims  []corev1.PersistentVolumeClaim
-	pvcs    []runtime.Object
+	pvcs    []runtime.Object // objects the workload needs first: claims, the files ConfigMap
 	secrets []string
 	svc     stack.ResolvedService
 }
@@ -129,6 +129,7 @@ func (s *svcRender) container() corev1.Container {
 	c.Resources = s.resources()
 	c.ReadinessProbe = s.probe()
 	s.storage()
+	s.files()
 	c.VolumeMounts = s.mounts
 	return c
 }
@@ -295,6 +296,37 @@ func (s *svcRender) storage() {
 	}
 }
 
+// files holds the service's files in one ConfigMap, mounted file by file.
+func (s *svcRender) files() {
+	files := s.svc.Settings.Files
+	if len(files) == 0 {
+		return
+	}
+	cm := &corev1.ConfigMap{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
+		ObjectMeta: s.meta(filesConfigMap(s.svc.Name)),
+		Data:       map[string]string{},
+	}
+	src := &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: cm.Name}}
+	for _, f := range files {
+		key := stack.FileKey(f.Path)
+		cm.Data[key] = f.Content
+		src.Items = append(src.Items, corev1.KeyToPath{Key: key, Path: key, Mode: f.Mode})
+		s.mounts = append(
+			s.mounts,
+			corev1.VolumeMount{Name: stack.FilesVolume, MountPath: f.Path, SubPath: key, ReadOnly: true},
+		)
+	}
+	s.pvcs = append(s.pvcs, cm)
+	s.volumes = append(
+		s.volumes,
+		corev1.Volume{Name: stack.FilesVolume, VolumeSource: corev1.VolumeSource{ConfigMap: src}},
+	)
+}
+
+// filesConfigMap names the ConfigMap that holds a service's files.
+func filesConfigMap(service string) string { return service + "-files" }
+
 // podTemplate builds the pod, with the content hash that rolls it exactly
 // when a secret it uses changes.
 func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
@@ -330,12 +362,22 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 	return corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: annotations}, Spec: podSpec}
 }
 
+// contentHash covers the secrets the pod uses and the files it is given:
+// a file is mounted by subPath, which a running pod never sees change.
 func (s *svcRender) contentHash() string {
 	parts := make([][]byte, 0, 2*len(s.secrets))
 	slices.Sort(s.secrets)
 	for _, name := range s.secrets {
 		info, _ := s.planned(name)
 		parts = append(parts, []byte(name), []byte(info.Fingerprint))
+	}
+	for _, f := range s.svc.Settings.Files {
+		mode := "default"
+		if f.Mode != nil {
+			mode = strconv.FormatInt(int64(*f.Mode), 8)
+		}
+		// "file:" cannot begin a secret name, so a file never hashes as one.
+		parts = append(parts, []byte("file:"+f.Path), []byte(mode+"\n"+f.Content))
 	}
 	return identity.Hash(parts...)
 }

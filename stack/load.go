@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"maps"
 	"math"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	spec "github.com/blairham/stack-spec/stack"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/api/validate/content"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/blairham/k8s-rigging/identity"
 )
@@ -312,7 +314,99 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	for i, e := range f.Expose {
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
+	out.Files = l.files(b, p+".files", svc, f.Files)
 	return out
+}
+
+// files checks the files a service writes: each at an absolute, clean
+// path that no other file, volume or secret file of the service mounts,
+// all of them together small enough for one ConfigMap.
+func (l *loader) files(b spec.Block, p string, svc spec.Service, in []fileFile) []File {
+	if len(in) == 0 {
+		return nil
+	}
+	fc := fileCheck{l: l, b: b, taken: l.mounted(p, svc), keys: map[string]string{}}
+	out := make([]File, 0, len(in))
+	size := 0
+	for i, f := range in {
+		file := fc.file(fmt.Sprintf("%s[%d]", p, i), f)
+		size += len(file.Content)
+		out = append(out, file)
+	}
+	if size > MaxFilesSize {
+		errorf(l, b, in[0].Path, p, "the files hold %d bytes together, more than %d", size, MaxFilesSize)
+	}
+	return out
+}
+
+// mounted maps each container path the service's volumes and secret files
+// mount to what mounts it, and refuses a named volume called FilesVolume.
+func (l *loader) mounted(p string, svc spec.Service) map[string]string {
+	taken := map[string]string{}
+	for i, v := range svc.Volumes {
+		taken[v.Target] = "a volume"
+		if v.Type == spec.VolumeNamed && v.Source == FilesVolume {
+			l.problems = append(l.problems, spec.Problem{
+				Path:    fmt.Sprintf("%s.volumes[%d].source", strings.TrimSuffix(p, ".kubernetes.files"), i),
+				Message: fmt.Sprintf("%q names the volume that holds the service's files: choose another name", FilesVolume),
+			})
+		}
+	}
+	for _, ref := range svc.Secrets {
+		if ref.File != "" {
+			taken[ref.File] = "a secret file"
+		}
+	}
+	return taken
+}
+
+// fileCheck checks one service's files in turn.
+type fileCheck struct {
+	l     *loader
+	taken map[string]string // container path -> what mounts it
+	keys  map[string]string // ConfigMap key -> path
+	b     spec.Block
+}
+
+func (c *fileCheck) file(fp string, f fileFile) File {
+	l, b := c.l, c.b
+	file := File{Path: f.Path.V, Content: f.Content.V}
+	key := FileKey(file.Path)
+	switch {
+	case !f.Path.Set:
+		errorf(l, b, f.Path, fp+".path", "a path is required")
+	case !path.IsAbs(file.Path) || path.Clean(file.Path) != file.Path || file.Path == "/":
+		errorf(l, b, f.Path, fp+".path", "%q must be a clean absolute path to a file", file.Path)
+	case c.taken[file.Path] != "":
+		errorf(l, b, f.Path, fp+".path", "%s is already mounted at %q", c.taken[file.Path], file.Path)
+	case len(validation.IsConfigMapKey(key)) > 0:
+		errorf(l, b, f.Path, fp+".path", "%q cannot be written: use only letters, digits, '-', '_', '.' and '/'", file.Path)
+	case c.keys[key] != "":
+		errorf(l, b, f.Path, fp+".path",
+			"%q and %q cannot both be written: their names in the cluster collide", c.keys[key], file.Path)
+	default:
+		c.taken[file.Path] = "a file"
+		c.keys[key] = file.Path
+	}
+	if f.Mode.Set {
+		if m := f.Mode.V; m < 0 || m > 0o777 {
+			errorf(l, b, f.Mode, fp+".mode", "must be permission bits between 0 and 0777")
+		} else {
+			m32 := int32(m) //nolint:gosec // bounded just above
+			file.Mode = &m32
+		}
+	}
+	return file
+}
+
+// FilesVolume is the pod volume that holds a service's files. A named
+// volume may not use the name.
+const FilesVolume = "files"
+
+// FileKey is the name a file's content is held under in its ConfigMap: the
+// path without its leading slash, with every other slash an underscore.
+func FileKey(p string) string {
+	return strings.ReplaceAll(strings.TrimPrefix(p, "/"), "/", "_")
 }
 
 // metadata checks pod label or annotation keys and values, and refuses keys

@@ -209,6 +209,34 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "files",
+			doc: "services:\n  a:\n    image: a\n" +
+				"    volumes: [{type: volume, source: files, target: /data}]\n" +
+				"    secrets: {CERT: {ref: c, file: /etc/c.pem}}\n" +
+				"    kubernetes:\n      files:\n" +
+				"        - {path: etc/rel.conf}\n" +
+				"        - {path: /etc/../x.conf}\n" +
+				"        - {path: /data}\n" +
+				"        - {path: /etc/c.pem}\n" +
+				"        - {path: /etc/ok.conf, mode: 01000}\n" +
+				"        - {path: /etc/ok.conf}\n" +
+				"        - {path: /etc_ok.conf}\n" +
+				"        - {path: \"/etc/sp ace\"}\n" +
+				"        - {content: x}\n",
+			want: []string{
+				`services.a.volumes[0].source: "files" names the volume that holds the service's files: choose another name`,
+				"7:7: services.a.kubernetes.files[8].path: a path is required",
+				`8:18: services.a.kubernetes.files[0].path: "etc/rel.conf" must be a clean absolute path to a file`,
+				`9:18: services.a.kubernetes.files[1].path: "/etc/../x.conf" must be a clean absolute path to a file`,
+				`10:18: services.a.kubernetes.files[2].path: a volume is already mounted at "/data"`,
+				`11:18: services.a.kubernetes.files[3].path: a secret file is already mounted at "/etc/c.pem"`,
+				"12:38: services.a.kubernetes.files[4].mode: must be permission bits between 0 and 0777",
+				`13:18: services.a.kubernetes.files[5].path: a file is already mounted at "/etc/ok.conf"`,
+				`14:18: services.a.kubernetes.files[6].path: "/etc/ok.conf" and "/etc_ok.conf" cannot both be written: their names in the cluster collide`,
+				`15:18: services.a.kubernetes.files[7].path: "/etc/sp ace" cannot be written: use only letters, digits, '-', '_', '.' and '/'`,
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +
