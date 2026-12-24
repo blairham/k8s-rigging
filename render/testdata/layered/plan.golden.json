@@ -408,7 +408,8 @@
                 "enableServiceLinks": false,
                 "restartPolicy": "Never"
               }
-            }
+            },
+            "ttlSecondsAfterFinished": 3600
           }
         }
       ],

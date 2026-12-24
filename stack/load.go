@@ -390,6 +390,15 @@ func (l *loader) job(b spec.Block, p string, kind WorkloadKind, f fileService) *
 			out.BackoffLimit = &n32
 		}
 	}
+	if f.Job.TTLAfterFinished.Set {
+		d, err := time.ParseDuration(f.Job.TTLAfterFinished.V)
+		if err != nil || d < MinJobTTL || d%time.Second != 0 {
+			errorf(l, b, f.Job.TTLAfterFinished, p+".ttlAfterFinished",
+				"must be a whole number of seconds, at least %s, such as \"10m\"", MinJobTTL)
+		} else {
+			out.TTLAfterFinished = d
+		}
+	}
 	if f.Job.ActiveDeadline.Set {
 		d, err := time.ParseDuration(f.Job.ActiveDeadline.V)
 		if err != nil || d < time.Second {

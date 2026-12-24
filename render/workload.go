@@ -404,6 +404,10 @@ func (s *svcRender) job(pod corev1.PodTemplateSpec) runtime.Object {
 			d := int64(js.ActiveDeadline / time.Second)
 			j.Spec.ActiveDeadlineSeconds = &d
 		}
+		if js.TTLAfterFinished > 0 {
+			ttl := int32(js.TTLAfterFinished / time.Second) //nolint:gosec // a duration in a stack is small
+			j.Spec.TTLSecondsAfterFinished = &ttl
+		}
 	}
 	return j
 }

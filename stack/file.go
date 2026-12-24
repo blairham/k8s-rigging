@@ -50,8 +50,9 @@ type fileStorage struct {
 }
 
 type fileJob struct {
-	ActiveDeadline at[string] `yaml:"activeDeadline"`
-	BackoffLimit   at[int]    `yaml:"backoffLimit"`
+	ActiveDeadline   at[string] `yaml:"activeDeadline"`
+	BackoffLimit     at[int]    `yaml:"backoffLimit"`
+	TTLAfterFinished at[string] `yaml:"ttlAfterFinished"`
 }
 
 type fileExpose struct {
