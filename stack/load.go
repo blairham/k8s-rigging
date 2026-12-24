@@ -315,14 +315,34 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
 	out.PodFields = l.podFields(b, p+".podFields", svc, f.PodFields)
+	out.Annotations = l.metadata(b, p+".annotations", f.Annotations, false)
+	out.ContainerName = f.ContainerName.V
+	if f.ContainerName.Set && len(content.IsDNS1123Label(out.ContainerName)) > 0 {
+		errorf(l, b, f.ContainerName, p+".containerName", "%q is not a valid container name", out.ContainerName)
+	}
+	for _, o := range []struct {
+		into *bool
+		key  string
+		v    at[bool]
+	}{{v: f.Headless, key: "headless", into: &out.Headless}, {v: f.PublishNotReady, key: "publishNotReady", into: &out.PublishNotReady}} {
+		switch {
+		case !o.v.Set:
+		case out.Kind == StatefulSet && !o.v.V:
+			errorf(l, b, o.v, p+"."+o.key, "a StatefulSet's Service is always headless and routes to pods before they are ready")
+		default:
+			*o.into = o.v.V
+		}
+	}
 	fc := &fileCheck{l: l, b: b, svcPath: p + ".files", svc: svc}
 	out.Files = fc.list(p+".files", f.Files)
 	pod := &podNames{
-		files:      fc,
-		containers: map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true},
-		ports:      slices.Clone(svc.Ports),
-		service:    svc.Ports,
-		fields:     out.PodFields,
+		files: fc,
+		containers: map[string]bool{
+			cmp.Or(out.ContainerName, strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes")): true,
+		},
+		ports:   slices.Clone(svc.Ports),
+		service: svc.Ports,
+		fields:  out.PodFields,
 	}
 	for i, c := range f.Init {
 		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, pod, false))

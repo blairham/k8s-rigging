@@ -4,6 +4,7 @@
 package render
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -104,10 +105,18 @@ func (s *svcRender) meta(name string) metav1.ObjectMeta {
 	return metav1.ObjectMeta{Name: name, Namespace: s.r.spec.Namespace, Labels: maps.Clone(s.labels)}
 }
 
+// objectMeta is meta for the service's workload and its Service, which
+// carry the service's annotations.
+func (s *svcRender) objectMeta() metav1.ObjectMeta {
+	m := s.meta(s.svc.Name)
+	m.Annotations = maps.Clone(s.svc.Settings.Annotations)
+	return m
+}
+
 func (s *svcRender) container() corev1.Container {
 	m := s.svc.Model
 	c := corev1.Container{
-		Name:    s.svc.Name,
+		Name:    cmp.Or(s.svc.Settings.ContainerName, s.svc.Name),
 		Image:   s.r.image(s.svc),
 		Command: slices.Clone(m.Entrypoint),
 		Args:    slices.Clone(m.Command),
@@ -486,7 +495,7 @@ func (s *svcRender) replicas() *int32 {
 func (s *svcRender) deployment(pod corev1.PodTemplateSpec) runtime.Object {
 	d := &appsv1.Deployment{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
-		ObjectMeta: s.meta(s.svc.Name),
+		ObjectMeta: s.objectMeta(),
 		Spec: appsv1.DeploymentSpec{
 			Replicas: s.replicas(),
 			Selector: &metav1.LabelSelector{MatchLabels: s.r.id.SelectorLabels(s.svc.Name)},
@@ -502,7 +511,7 @@ func (s *svcRender) deployment(pod corev1.PodTemplateSpec) runtime.Object {
 func (s *svcRender) statefulSet(pod corev1.PodTemplateSpec) runtime.Object {
 	return &appsv1.StatefulSet{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "StatefulSet"},
-		ObjectMeta: s.meta(s.svc.Name),
+		ObjectMeta: s.objectMeta(),
 		Spec: appsv1.StatefulSetSpec{
 			Replicas:             s.replicas(),
 			Selector:             &metav1.LabelSelector{MatchLabels: s.r.id.SelectorLabels(s.svc.Name)},
@@ -523,7 +532,7 @@ func (s *svcRender) job(pod corev1.PodTemplateSpec) runtime.Object {
 	pod.Spec.RestartPolicy = corev1.RestartPolicyNever
 	j := &batchv1.Job{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "batch/v1", Kind: "Job"},
-		ObjectMeta: s.meta(s.svc.Name),
+		ObjectMeta: s.objectMeta(),
 		Spec:       batchv1.JobSpec{Template: pod},
 	}
 	if js := s.svc.Settings.Job; js != nil {
@@ -560,11 +569,14 @@ func (s *svcRender) serviceObject() runtime.Object {
 	}
 	svc := &corev1.Service{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Service"},
-		ObjectMeta: s.meta(s.svc.Name),
+		ObjectMeta: s.objectMeta(),
 		Spec:       corev1.ServiceSpec{Selector: s.r.id.SelectorLabels(s.svc.Name)},
 	}
-	if s.svc.Settings.Kind == stack.StatefulSet {
+	set := s.svc.Settings
+	if set.Kind == stack.StatefulSet || set.Headless {
 		svc.Spec.ClusterIP = corev1.ClusterIPNone
+	}
+	if set.Kind == stack.StatefulSet || set.PublishNotReady {
 		svc.Spec.PublishNotReadyAddresses = true
 	}
 	for _, p := range ports {

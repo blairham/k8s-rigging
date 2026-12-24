@@ -65,6 +65,9 @@
           "apiVersion": "v1",
           "kind": "Service",
           "metadata": {
+            "annotations": {
+              "example.dev/runbook": "blog-web"
+            },
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
               "rigging.io/environment": "demo",
@@ -76,6 +79,7 @@
             "namespace": "rigging-demo-alice"
           },
           "spec": {
+            "clusterIP": "None",
             "ports": [
               {
                 "name": "http",
@@ -102,6 +106,7 @@
                 "targetPort": 9102
               }
             ],
+            "publishNotReadyAddresses": true,
             "selector": {
               "rigging.io/service": "web"
             }
@@ -111,6 +116,9 @@
           "apiVersion": "apps/v1",
           "kind": "Deployment",
           "metadata": {
+            "annotations": {
+              "example.dev/runbook": "blog-web"
+            },
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
               "rigging.io/environment": "demo",
@@ -174,7 +182,7 @@
                     ],
                     "image": "example.dev/blog/web:2",
                     "imagePullPolicy": "IfNotPresent",
-                    "name": "web",
+                    "name": "app",
                     "ports": [
                       {
                         "containerPort": 8080,

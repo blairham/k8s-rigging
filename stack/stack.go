@@ -111,6 +111,18 @@ type Service struct {
 	// given ownership of its volumes, so an image that runs as a non-root
 	// user can write its storage. Nil means none.
 	FSGroup *int64
+	// ContainerName names the service's own container. Empty means the
+	// service's name.
+	ContainerName string
+	// Annotations are set on the service's workload and its Service.
+	Annotations map[string]string
+	// Headless gives a Deployment's Service no virtual IP, so the service's
+	// name resolves to each ready pod. A StatefulSet's always is.
+	Headless bool
+	// PublishNotReady routes to pods before they are ready, for members of
+	// a group that must reach each other to become ready. A StatefulSet's
+	// Service always does.
+	PublishNotReady bool
 	// PodFields sets environment variables from the pod's own fields, such
 	// as POD_NAME from metadata.name, in every container of the pod. They
 	// come before the rest of the environment, so a value can refer to one

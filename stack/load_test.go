@@ -293,6 +293,18 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "container name and the Service",
+			doc: "services:\n  web:\n    image: w\n    kubernetes: {containerName: App, annotations: {rigging.io/x: y}}\n" +
+				"  db:\n    image: d\n    kubernetes: {kind: StatefulSet, headless: false, publishNotReady: true}\n" +
+				"  api:\n    image: a\n    kubernetes:\n      containerName: app\n      sidecars: [{name: app}]\n",
+			want: []string{
+				`4:33: services.web.kubernetes.containerName: "App" is not a valid container name`,
+				`4:66: services.web.kubernetes.annotations.rigging.io/x: "rigging.io/x" is reserved for k8s-rigging's own use`,
+				"7:47: services.db.kubernetes.headless: a StatefulSet's Service is always headless and routes to pods before they are ready",
+				`12:25: services.api.kubernetes.sidecars[0].name: the pod already has a container named "app"`,
+			},
+		},
+		{
 			name: "pod fields",
 			doc: "services:\n  web:\n    image: w\n    environment: {A: a}\n    kubernetes:\n" +
 				"      podFields: {A: metadata.name, b-c: metadata.name, POD: spec.containers, ID: metadata.uid}\n" +

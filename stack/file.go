@@ -34,19 +34,23 @@ type fileTLS struct {
 
 // fileService is a service's kubernetes block.
 type fileService struct {
-	PodLabels      map[string]at[string] `yaml:"podLabels"`
-	PodAnnotations map[string]at[string] `yaml:"podAnnotations"`
-	Storage        *fileStorage          `yaml:"storage"`
-	Job            *fileJob              `yaml:"job"`
-	Expose         []fileExpose          `yaml:"expose"`
-	Kind           at[string]            `yaml:"kind"`
-	NodeGroup      at[string]            `yaml:"nodeGroup"`
-	Strategy       at[string]            `yaml:"strategy"`
-	FSGroup        at[int64]             `yaml:"fsGroup"`
-	PodFields      map[string]at[string] `yaml:"podFields"`
-	Files          []fileFile            `yaml:"files"`
-	Init           []fileContainer       `yaml:"init"`
-	Sidecars       []fileContainer       `yaml:"sidecars"`
+	PodLabels       map[string]at[string] `yaml:"podLabels"`
+	PodAnnotations  map[string]at[string] `yaml:"podAnnotations"`
+	Storage         *fileStorage          `yaml:"storage"`
+	Job             *fileJob              `yaml:"job"`
+	Expose          []fileExpose          `yaml:"expose"`
+	Kind            at[string]            `yaml:"kind"`
+	NodeGroup       at[string]            `yaml:"nodeGroup"`
+	Strategy        at[string]            `yaml:"strategy"`
+	FSGroup         at[int64]             `yaml:"fsGroup"`
+	PodFields       map[string]at[string] `yaml:"podFields"`
+	ContainerName   at[string]            `yaml:"containerName"`
+	Annotations     map[string]at[string] `yaml:"annotations"`
+	Headless        at[bool]              `yaml:"headless"`
+	PublishNotReady at[bool]              `yaml:"publishNotReady"`
+	Files           []fileFile            `yaml:"files"`
+	Init            []fileContainer       `yaml:"init"`
+	Sidecars        []fileContainer       `yaml:"sidecars"`
 }
 
 type fileContainer struct {
