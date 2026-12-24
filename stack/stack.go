@@ -74,6 +74,20 @@ const (
 	Job WorkloadKind = "Job"
 )
 
+// Strategy is how a Deployment replaces its pods when they change.
+type Strategy string
+
+// The strategies.
+const (
+	// RollingUpdate starts new pods before it stops old ones, so a replica
+	// is always serving. It needs the old and new pods to run side by side.
+	RollingUpdate Strategy = "RollingUpdate"
+	// Recreate stops every old pod before it starts a new one: for a service
+	// that cannot run two copies at once, such as one holding a lock or a
+	// fixed consumer identity that a new pod needs before it can be ready.
+	Recreate Strategy = "Recreate"
+)
+
 // Service is one service's Kubernetes settings.
 type Service struct {
 	// PodLabels are added to the service's pods.
@@ -90,6 +104,9 @@ type Service struct {
 	// NodeGroup places the service on a group of nodes the cluster offers,
 	// by name. Empty means any node.
 	NodeGroup string
+	// Strategy is how a Deployment replaces its pods. Empty means the
+	// cluster's default, a rolling update.
+	Strategy Strategy
 	// Expose routes HTTP from outside the cluster to the service.
 	Expose []Expose
 }

@@ -36,3 +36,5 @@ services:
       web: {condition: ready}
     readiness:
       exec: [/bin/check]
+    kubernetes:
+      strategy: Recreate

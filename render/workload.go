@@ -356,7 +356,7 @@ func (s *svcRender) replicas() *int32 {
 }
 
 func (s *svcRender) deployment(pod corev1.PodTemplateSpec) runtime.Object {
-	return &appsv1.Deployment{
+	d := &appsv1.Deployment{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
 		ObjectMeta: s.meta(s.svc.Name),
 		Spec: appsv1.DeploymentSpec{
@@ -365,6 +365,10 @@ func (s *svcRender) deployment(pod corev1.PodTemplateSpec) runtime.Object {
 			Template: pod,
 		},
 	}
+	if st := s.svc.Settings.Strategy; st != "" {
+		d.Spec.Strategy.Type = appsv1.DeploymentStrategyType(st)
+	}
+	return d
 }
 
 func (s *svcRender) statefulSet(pod corev1.PodTemplateSpec) runtime.Object {
