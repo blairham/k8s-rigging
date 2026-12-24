@@ -280,6 +280,19 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "container files share the pod's paths",
+			doc: "services:\n  web:\n    image: w\n    kubernetes:\n" +
+				"      files: [{path: /etc/web.conf, content: a}]\n" +
+				"      init:\n        - {name: setup, files: [{path: /etc/web.conf, content: b}]}\n" +
+				"      sidecars:\n        - {name: proxy, files: [{path: /etc/proxy.conf, content: c}]}\n" +
+				"        - {name: agent, files: [{path: /etc/proxy.conf, content: d}, {path: rel, content: e}]}\n",
+			want: []string{
+				`7:40: services.web.kubernetes.init[0].files[0].path: a file is already mounted at "/etc/web.conf"`,
+				`10:40: services.web.kubernetes.sidecars[1].files[0].path: a file is already mounted at "/etc/proxy.conf"`,
+				`10:77: services.web.kubernetes.sidecars[1].files[1].path: "rel" must be a clean absolute path to a file`,
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

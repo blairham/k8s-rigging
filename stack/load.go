@@ -314,8 +314,10 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	for i, e := range f.Expose {
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
-	out.Files = l.files(b, p+".files", svc, f.Files)
+	fc := &fileCheck{l: l, b: b, svcPath: p + ".files", svc: svc}
+	out.Files = fc.list(p+".files", f.Files)
 	pod := &podNames{
+		files:      fc,
 		containers: map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true},
 		ports:      slices.Clone(svc.Ports),
 		service:    svc.Ports,
@@ -330,6 +332,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		errorf(l, b, f.Sidecars[0].Name, p+".sidecars",
 			"a Job cannot have sidecars: a sidecar never exits, so the Job would never complete")
 	}
+	fc.checkSize()
 	return out
 }
 
@@ -337,6 +340,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 // starting with the service's own.
 type podNames struct {
 	containers map[string]bool
+	files      *fileCheck
 	ports      []spec.Port // every port in the pod, the service's first
 	service    []spec.Port // the service's own ports
 }
@@ -386,6 +390,7 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podName
 			errorf(l, b, f.Name, p+".readiness", "an init container runs to completion: it has no readiness")
 		}
 	}
+	out.Files = pod.files.list(p+".files", f.Files)
 	out.Ports = l.containerPorts(b, p, f.Ports, pod)
 	out.Readiness = l.readiness(b, p+".readiness", f.Readiness)
 	if r := f.Resources; r != nil {
@@ -492,25 +497,30 @@ func (l *loader) modelChecks(b spec.Block, p string, name at[string], c Containe
 	}
 }
 
-// files checks the files a service writes: each at an absolute, clean
-// path that no other file, volume or secret file of the service mounts,
-// all of them together small enough for one ConfigMap.
-func (l *loader) files(b spec.Block, p string, svc spec.Service, in []fileFile) []File {
+// list checks files written into the pod, by the service or by one of its
+// containers. All of a pod's files share one ConfigMap, so a path or key is
+// refused if any of them already uses it.
+func (c *fileCheck) list(p string, in []fileFile) []File {
 	if len(in) == 0 {
 		return nil
 	}
-	fc := fileCheck{l: l, b: b, taken: l.mounted(p, svc), keys: map[string]string{}}
+	if c.taken == nil {
+		c.taken, c.keys, c.first = c.l.mounted(c.svcPath, c.svc), map[string]string{}, in[0].Path
+	}
 	out := make([]File, 0, len(in))
-	size := 0
 	for i, f := range in {
-		file := fc.file(fmt.Sprintf("%s[%d]", p, i), f)
-		size += len(file.Content)
+		file := c.file(fmt.Sprintf("%s[%d]", p, i), f)
+		c.size += len(file.Content)
 		out = append(out, file)
 	}
-	if size > MaxFilesSize {
-		errorf(l, b, in[0].Path, p, "the files hold %d bytes together, more than %d", size, MaxFilesSize)
-	}
 	return out
+}
+
+// checkSize refuses files that together do not fit in one ConfigMap.
+func (c *fileCheck) checkSize() {
+	if c.size > MaxFilesSize {
+		errorf(c.l, c.b, c.first, c.svcPath, "the files hold %d bytes together, more than %d", c.size, MaxFilesSize)
+	}
 }
 
 // mounted maps each container path the service's volumes and secret files
@@ -534,12 +544,16 @@ func (l *loader) mounted(p string, svc spec.Service) map[string]string {
 	return taken
 }
 
-// fileCheck checks one service's files in turn.
+// fileCheck checks the files of one service's pod in turn.
 type fileCheck struct {
-	l     *loader
-	taken map[string]string // container path -> what mounts it
-	keys  map[string]string // ConfigMap key -> path
-	b     spec.Block
+	l       *loader
+	taken   map[string]string // container path -> what mounts it
+	keys    map[string]string // ConfigMap key -> path
+	svcPath string
+	svc     spec.Service
+	first   at[string] // the first file's path, where a size problem is reported
+	b       spec.Block
+	size    int
 }
 
 func (c *fileCheck) file(fp string, f fileFile) File {
