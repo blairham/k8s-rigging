@@ -739,3 +739,103 @@ func TestSidecarOwnsItsPort(t *testing.T) {
 		t.Errorf("Service targets = %v, want [6379 9121]", svcPorts)
 	}
 }
+
+// renderPod renders doc and returns svc's pod spec and labels.
+func renderPod(t *testing.T, doc, svc string) (corev1.PodSpec, map[string]string) {
+	t.Helper()
+	st, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(st, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := render.Render(sp, render.Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if o.GetName() != svc || (o.GetKind() != "Deployment" && o.GetKind() != "StatefulSet") {
+				continue
+			}
+			tmpl, _, _ := unstructured.NestedMap(o.Object, "spec", "template")
+			var pt corev1.PodTemplateSpec
+			if err := runtime.DefaultUnstructuredConverter.FromUnstructured(tmpl, &pt); err != nil {
+				t.Fatal(err)
+			}
+			return pt.Spec, pt.Labels
+		}
+	}
+	t.Fatalf("no workload %s", svc)
+	return corev1.PodSpec{}, nil
+}
+
+func mountPaths(c corev1.Container) []string {
+	out := make([]string, 0, len(c.VolumeMounts))
+	for _, m := range c.VolumeMounts {
+		out = append(out, m.MountPath)
+	}
+	return out
+}
+
+// TestPodDefaults: every pod is hardened, mounts its namespace but not its
+// API token, requests something, and carries the instance label; sidecars
+// keep files but not the service's claims.
+func TestPodDefaults(t *testing.T) {
+	doc := "services:\n  db:\n    image: x/d:1\n    volumes: [{type: volume, source: data, target: /data}]\n" +
+		"    kubernetes:\n      files: [{path: /etc/db.conf, content: x}]\n      sidecars:\n" +
+		"        - {name: exporter, image: x/e:1}\n        - {name: backup, image: x/b:1, sharedStorage: true}\n"
+	pod, labels := renderPod(t, doc, "db")
+	if pod.SecurityContext == nil || pod.SecurityContext.SeccompProfile == nil ||
+		pod.SecurityContext.SeccompProfile.Type != corev1.SeccompProfileTypeRuntimeDefault {
+		t.Errorf("pod securityContext = %+v, want RuntimeDefault seccomp", pod.SecurityContext)
+	}
+	if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken {
+		t.Error("the API token is mounted")
+	}
+	if labels["app.kubernetes.io/instance"] != "demo" {
+		t.Errorf("instance label = %q", labels["app.kubernetes.io/instance"])
+	}
+	byName := map[string]corev1.Container{}
+	for _, c := range pod.Containers {
+		byName[c.Name] = c
+		if sc := c.SecurityContext; sc == nil || sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation {
+			t.Errorf("%s may escalate privileges", c.Name)
+		}
+		if c.Resources.Requests.Cpu().String() != "10m" || c.Resources.Requests.Memory().String() != "32Mi" {
+			t.Errorf("%s requests %v, want the defaults", c.Name, c.Resources.Requests)
+		}
+		if !slices.Contains(mountPaths(c), "/var/run/secrets/kubernetes.io/serviceaccount") {
+			t.Errorf("%s has no namespace file", c.Name)
+		}
+	}
+	if !slices.Contains(mountPaths(byName["db"]), "/data") || !slices.Contains(mountPaths(byName["backup"]), "/data") {
+		t.Errorf("db or backup lost the claim: %v / %v", mountPaths(byName["db"]), mountPaths(byName["backup"]))
+	}
+	if got := mountPaths(byName["exporter"]); slices.Contains(got, "/data") || !slices.Contains(got, "/etc/db.conf") {
+		t.Errorf("exporter mounts %v, want the file and not the claim", got)
+	}
+}
+
+// TestPodDefaultsOptOut: relaxedSecurity drops the hardening, and a lease
+// holder or a service that asks keeps its API token.
+func TestPodDefaultsOptOut(t *testing.T) {
+	doc := "services:\n  a:\n    image: x/a:1\n    kubernetes: {relaxedSecurity: true, serviceAccountToken: true}\n" +
+		"  b:\n    image: x/b:1\n    resources: {memoryLimit: 64Mi}\n    kubernetes: {leases: {read: true}}\n"
+	pod, _ := renderPod(t, doc, "a")
+	if pod.SecurityContext != nil || pod.Containers[0].SecurityContext != nil {
+		t.Errorf("relaxed pod is hardened: %+v %+v", pod.SecurityContext, pod.Containers[0].SecurityContext)
+	}
+	if pod.AutomountServiceAccountToken != nil {
+		t.Error("a service that asks for the token does not get it")
+	}
+	pod, _ = renderPod(t, doc, "b")
+	if pod.AutomountServiceAccountToken != nil {
+		t.Error("a lease reader does not get its token")
+	}
+	if _, set := pod.Containers[0].Resources.Requests[corev1.ResourceMemory]; set {
+		t.Error("a default memory request was added beside a stated limit")
+	}
+}

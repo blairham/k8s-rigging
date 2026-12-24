@@ -125,6 +125,16 @@ type Service struct {
 	// Leases lets the service hold or read coordination Leases. Nil grants
 	// nothing.
 	Leases *Leases
+	// RelaxedSecurity drops the hardening every pod gets by default: the
+	// container runtime's default seccomp profile and no privilege
+	// escalation. For an image that needs a setuid binary or a syscall the
+	// default profile refuses.
+	RelaxedSecurity bool
+	// ServiceAccountToken mounts the pod's API credentials. A service that
+	// holds or reads Leases gets them regardless; any other pod gets only its
+	// namespace, at the path the token would have, since nothing else in it
+	// talks to the API server.
+	ServiceAccountToken bool
 	// Annotations are set on the service's workload and its Service.
 	Annotations map[string]string
 	// Headless gives a Deployment's Service no virtual IP, so the service's
@@ -162,6 +172,10 @@ type Container struct {
 	// OwnEnvironment gives the container only its own Environment and the
 	// pod's fields, not the service's environment or secrets.
 	OwnEnvironment bool
+	// SharedStorage mounts the service's persistent volumes into a sidecar.
+	// Without it a sidecar gets the service's files, secrets and scratch
+	// volumes but not its claims, which only the service writes.
+	SharedStorage bool
 	// Name is the container's name in the pod.
 	Name string
 	// Image is the image it runs. Empty means the service's image.

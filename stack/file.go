@@ -48,6 +48,8 @@ type fileService struct {
 	ContainerName   at[string]            `yaml:"containerName"`
 	Namespace       at[string]            `yaml:"namespace"`
 	Leases          *fileLeases           `yaml:"leases"`
+	RelaxedSecurity at[bool]              `yaml:"relaxedSecurity"`
+	APIToken        at[bool]              `yaml:"serviceAccountToken"`
 	Annotations     map[string]at[string] `yaml:"annotations"`
 	Headless        at[bool]              `yaml:"headless"`
 	PublishNotReady at[bool]              `yaml:"publishNotReady"`
@@ -67,6 +69,7 @@ type fileContainer struct {
 	Name        at[string]            `yaml:"name"`
 	Image       at[string]            `yaml:"image"`
 	Inherit     at[bool]              `yaml:"inheritEnvironment"`
+	Shared      at[bool]              `yaml:"sharedStorage"`
 }
 
 type filePort struct {

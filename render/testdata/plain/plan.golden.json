@@ -24,6 +24,7 @@
           "kind": "PersistentVolumeClaim",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -55,6 +56,7 @@
           "kind": "ConfigMap",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -74,6 +76,7 @@
               "example.dev/runbook": "blog-web"
             },
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -132,6 +135,7 @@
               "example.dev/runbook": "blog-web"
             },
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -157,6 +161,7 @@
                   "rigging.io/content-hash": "9da6355abcff45d1"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "web",
                   "rigging.io/environment": "demo",
@@ -166,6 +171,7 @@
                 }
               },
               "spec": {
+                "automountServiceAccountToken": false,
                 "containers": [
                   {
                     "args": [
@@ -231,6 +237,9 @@
                         "memory": "128Mi"
                       }
                     },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/etc/blog/cert.pem",
@@ -258,6 +267,11 @@
                         "name": "files",
                         "readOnly": true,
                         "subPath": "usr_local_bin_warm.sh"
+                      },
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
                       }
                     ]
                   },
@@ -307,6 +321,9 @@
                         "cpu": "20m"
                       }
                     },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/etc/blog/cert.pem",
@@ -319,11 +336,6 @@
                         "name": "tmp-0"
                       },
                       {
-                        "mountPath": "/var/cache/blog",
-                        "name": "cache",
-                        "readOnly": true
-                      },
-                      {
                         "mountPath": "/etc/blog/blog.yaml",
                         "name": "files",
                         "readOnly": true,
@@ -334,6 +346,11 @@
                         "name": "files",
                         "readOnly": true,
                         "subPath": "usr_local_bin_warm.sh"
+                      },
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
                       },
                       {
                         "mountPath": "/etc/warmer/urls.txt",
@@ -353,7 +370,15 @@
                     "image": "example.dev/blog/shipper:1",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "log-shipper",
-                    "resources": {},
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/etc/blog/cert.pem",
@@ -366,11 +391,6 @@
                         "name": "tmp-0"
                       },
                       {
-                        "mountPath": "/var/cache/blog",
-                        "name": "cache",
-                        "readOnly": true
-                      },
-                      {
                         "mountPath": "/etc/blog/blog.yaml",
                         "name": "files",
                         "readOnly": true,
@@ -381,6 +401,11 @@
                         "name": "files",
                         "readOnly": true,
                         "subPath": "usr_local_bin_warm.sh"
+                      },
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
                       }
                     ]
                   },
@@ -413,7 +438,15 @@
                         "protocol": "TCP"
                       }
                     ],
-                    "resources": {},
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/etc/blog/cert.pem",
@@ -426,11 +459,6 @@
                         "name": "tmp-0"
                       },
                       {
-                        "mountPath": "/var/cache/blog",
-                        "name": "cache",
-                        "readOnly": true
-                      },
-                      {
                         "mountPath": "/etc/blog/blog.yaml",
                         "name": "files",
                         "readOnly": true,
@@ -441,6 +469,11 @@
                         "name": "files",
                         "readOnly": true,
                         "subPath": "usr_local_bin_warm.sh"
+                      },
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
                       }
                     ]
                   }
@@ -450,7 +483,10 @@
                   "pool": "gpu"
                 },
                 "securityContext": {
-                  "fsGroup": 10001
+                  "fsGroup": 10001,
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
                 },
                 "tolerations": [
                   {
@@ -511,6 +547,25 @@
                       "name": "web-files"
                     },
                     "name": "files"
+                  },
+                  {
+                    "name": "serviceaccount-namespace",
+                    "projected": {
+                      "sources": [
+                        {
+                          "downwardAPI": {
+                            "items": [
+                              {
+                                "fieldRef": {
+                                  "fieldPath": "metadata.namespace"
+                                },
+                                "path": "namespace"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -531,6 +586,7 @@
           "kind": "Deployment",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "worker",
               "rigging.io/environment": "demo",
@@ -557,6 +613,7 @@
                   "rigging.io/content-hash": "e3b0c44298fc1c14"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "worker",
                   "rigging.io/environment": "demo",
@@ -565,6 +622,7 @@
                 }
               },
               "spec": {
+                "automountServiceAccountToken": false,
                 "containers": [
                   {
                     "env": [
@@ -599,7 +657,15 @@
                         ]
                       }
                     },
-                    "resources": {},
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/var/cache/worker",
@@ -608,11 +674,21 @@
                       {
                         "mountPath": "/run/worker",
                         "name": "tmp-1"
+                      },
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
                       }
                     ]
                   }
                 ],
                 "enableServiceLinks": false,
+                "securityContext": {
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
                 "volumes": [
                   {
                     "emptyDir": {},
@@ -624,6 +700,25 @@
                       "sizeLimit": "32Mi"
                     },
                     "name": "tmp-1"
+                  },
+                  {
+                    "name": "serviceaccount-namespace",
+                    "projected": {
+                      "sources": [
+                        {
+                          "downwardAPI": {
+                            "items": [
+                              {
+                                "fieldRef": {
+                                  "fieldPath": "metadata.namespace"
+                                },
+                                "path": "namespace"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
                   }
                 ]
               }

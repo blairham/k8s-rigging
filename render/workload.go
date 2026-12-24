@@ -62,6 +62,7 @@ func (r *renderer) service(svc stack.ResolvedService) *Unit {
 	// The recommended label, which tools that know nothing of the identity
 	// select a service's pods by.
 	s.labels[nameLabel] = svc.Name
+	s.labels[instanceLabel] = r.spec.Env.Name
 	before := len(r.problems)
 
 	container := s.container()
@@ -167,8 +168,56 @@ func (s *svcRender) container() corev1.Container {
 	c.ReadinessProbe = probe(s.svc.Model.Readiness)
 	s.storage()
 	s.files()
+	s.namespaceOnly()
 	c.VolumeMounts = s.mounts
+	c.SecurityContext = s.containerSecurity()
 	return c
+}
+
+// serviceAccountDir is where Kubernetes mounts a pod's API credentials.
+const serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+// apiToken reports whether the pod mounts its API credentials.
+func (s *svcRender) apiToken() bool {
+	return s.svc.Settings.ServiceAccountToken || s.svc.Settings.Leases.Grants()
+}
+
+// namespaceOnly gives a pod without API credentials its namespace file, at
+// the path the credentials would have had: programs commonly read their
+// namespace from there, and only the token itself is withheld.
+func (s *svcRender) namespaceOnly() {
+	if s.apiToken() {
+		return
+	}
+	const vol = "serviceaccount-namespace"
+	s.volumes = append(s.volumes, corev1.Volume{Name: vol, VolumeSource: corev1.VolumeSource{
+		Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{{
+			DownwardAPI: &corev1.DownwardAPIProjection{Items: []corev1.DownwardAPIVolumeFile{{
+				Path: "namespace", FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"},
+			}}},
+		}}},
+	}})
+	s.mounts = append(s.mounts, corev1.VolumeMount{Name: vol, MountPath: serviceAccountDir, ReadOnly: true})
+}
+
+// containerSecurity is every container's hardening: no gaining privileges
+// through a setuid binary.
+func (s *svcRender) containerSecurity() *corev1.SecurityContext {
+	if s.svc.Settings.RelaxedSecurity {
+		return nil
+	}
+	no := false
+	return &corev1.SecurityContext{AllowPrivilegeEscalation: &no}
+}
+
+// claimed reports whether a pod volume is one of the service's claims.
+func (s *svcRender) claimed(name string) bool {
+	if slices.ContainsFunc(s.claims, func(c corev1.PersistentVolumeClaim) bool { return c.Name == name }) {
+		return true
+	}
+	return slices.ContainsFunc(s.volumes, func(v corev1.Volume) bool {
+		return v.Name == name && v.PersistentVolumeClaim != nil
+	})
 }
 
 // pullPolicy is how a container gets ref: never pulled when the caller
@@ -210,6 +259,10 @@ func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, fie
 		Args:         slices.Clone(x.Command),
 		VolumeMounts: slices.Concat(main.VolumeMounts, s.own[x.Name]),
 	}
+	if strings.HasPrefix(field, "sidecars") && !x.SharedStorage {
+		c.VolumeMounts = slices.DeleteFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return s.claimed(m.Name) })
+	}
+	c.SecurityContext = s.containerSecurity()
 	if x.Image != "" {
 		c.Image = x.Image
 	}
@@ -293,7 +346,33 @@ func (s *svcRender) planned(name string) (secret.Info, bool) {
 	return s.r.in.Secrets.Get(name)
 }
 
+// Default requests, for a container that states neither a request nor a
+// limit for the resource. A pod with no requests at all is the first evicted
+// under node pressure and is scheduled as though it used nothing.
+const (
+	defaultCPURequest    = "10m"
+	defaultMemoryRequest = "32Mi"
+)
+
 func (s *svcRender) resources(res *spec.Resources, at string) corev1.ResourceRequirements {
+	out := s.statedResources(res, at)
+	for name, def := range map[corev1.ResourceName]string{
+		corev1.ResourceCPU: defaultCPURequest, corev1.ResourceMemory: defaultMemoryRequest,
+	} {
+		_, req := out.Requests[name]
+		_, lim := out.Limits[name]
+		if req || lim {
+			continue
+		}
+		if out.Requests == nil {
+			out.Requests = corev1.ResourceList{}
+		}
+		out.Requests[name] = resource.MustParse(def)
+	}
+	return out
+}
+
+func (s *svcRender) statedResources(res *spec.Resources, at string) corev1.ResourceRequirements {
 	var out corev1.ResourceRequirements
 	if res == nil {
 		return out
@@ -490,6 +569,15 @@ func (s *svcRender) podTemplate(c corev1.Container) corev1.PodTemplateSpec {
 	if g := s.svc.Settings.FSGroup; g != nil {
 		fsGroup := *g
 		podSpec.SecurityContext = &corev1.PodSecurityContext{FSGroup: &fsGroup}
+	}
+	if !s.svc.Settings.RelaxedSecurity {
+		if podSpec.SecurityContext == nil {
+			podSpec.SecurityContext = &corev1.PodSecurityContext{}
+		}
+		podSpec.SecurityContext.SeccompProfile = &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}
+	}
+	if !s.apiToken() {
+		podSpec.AutomountServiceAccountToken = &off
 	}
 	if s.svc.Settings.Leases.Grants() {
 		// The deprecated alias is set too: the API server fills

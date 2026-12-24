@@ -359,6 +359,8 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	}
 	out.Namespace = l.namespace(b, p+".namespace", f.Namespace)
 	out.Leases = l.leases(b, p+".leases", f.Leases)
+	out.RelaxedSecurity = f.RelaxedSecurity.V
+	out.ServiceAccountToken = f.APIToken.V
 	if out.Leases.Grants() && strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes") == "default" {
 		errorf(
 			l,
@@ -426,6 +428,16 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podName
 		Entrypoint:     f.Entrypoint,
 		Command:        f.Command,
 		OwnEnvironment: f.Inherit.Set && !f.Inherit.V,
+		SharedStorage:  f.Shared.V,
+	}
+	if f.Shared.Set && !sidecar {
+		errorf(
+			l,
+			b,
+			f.Shared,
+			p+".sharedStorage",
+			"an init container mounts every volume already: sharedStorage is for a sidecar",
+		)
 	}
 	switch {
 	case !f.Name.Set:
