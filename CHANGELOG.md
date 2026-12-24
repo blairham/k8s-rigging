@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/blairham/k8s-rigging/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Added
+
+* **render:** environment variables from the pod's own fields ([#30](https://github.com/blairham/k8s-rigging/issues/30)) ([96b5c9b](https://github.com/blairham/k8s-rigging/commit/96b5c9b6dafb6d1c62fefe87aa10595dd38d1b7f))
+* **render:** give sidecars their own ports, readiness and resources ([#27](https://github.com/blairham/k8s-rigging/issues/27)) ([1588b50](https://github.com/blairham/k8s-rigging/commit/1588b50da598c01e0e42cabf2894b332ec873ee6))
+* **render:** let a container opt out of the service's environment ([#32](https://github.com/blairham/k8s-rigging/issues/32)) ([b7ba7d4](https://github.com/blairham/k8s-rigging/commit/b7ba7d45af6b22effce9ed39a49703f8dd2d0cdb))
+* **render:** let an init or sidecar container own its files ([#29](https://github.com/blairham/k8s-rigging/issues/29)) ([29ea0aa](https://github.com/blairham/k8s-rigging/commit/29ea0aa3e73de74dfdec5e050b48d1b8812d4765))
+* **render:** name the container, annotate the workload, tune the Service ([#31](https://github.com/blairham/k8s-rigging/issues/31)) ([4c9c838](https://github.com/blairham/k8s-rigging/commit/4c9c83852bab256b2a493b3e0fb07f81c8c2ffd8))
+* **render:** never pull images the caller loaded onto the nodes ([#28](https://github.com/blairham/k8s-rigging/issues/28)) ([8e6272c](https://github.com/blairham/k8s-rigging/commit/8e6272c88f7530cdf087b686e1e6451f88609462))
+
+
+### Fixed
+
+* **apply:** keep a wait's pod state when the pods cannot be read ([#34](https://github.com/blairham/k8s-rigging/issues/34)) ([30cbb8f](https://github.com/blairham/k8s-rigging/commit/30cbb8f8cff80b20c17abd9cdad1bc3609fb324f))
+
 ## [0.1.0](https://github.com/blairham/k8s-rigging/compare/v0.0.1...v0.1.0) (2026-12-24)
 
 
