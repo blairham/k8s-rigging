@@ -15,6 +15,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/blairham/k8s-rigging/apply"
 	"github.com/blairham/k8s-rigging/capability"
@@ -559,4 +561,75 @@ func TestWaitReportsChanges(t *testing.T) {
 	if len(waiting) != 2 || !strings.Contains(waiting[1], "pod web-abc container main: ContainerCreating") {
 		t.Errorf("waiting = %q, want the wait, then the wait with the pod's state", waiting)
 	}
+}
+
+// TestWaitKeepsPodStateWhenPodsCannotBeRead: once the wait has said what
+// the pods are doing, a pod list that fails, as one cut off by the wait's
+// deadline does, does not send a waiting event that drops it.
+func TestWaitKeepsPodStateWhenPodsCannotBeRead(t *testing.T) {
+	c := envtest(t)
+	p, s := c.build(webOnly, identity.Env{Name: "blind"}, capability.Capabilities{})
+	ns := p.Namespace()
+	var fail atomic.Bool
+	target := *c.target
+	target.Dynamic = podListFails{Interface: c.target.Dynamic, fail: &fail}
+	var waiting []string
+	opts := apply.Options{Poll: fast, Events: func(e apply.Event) {
+		if e.Type != apply.EventWaiting || e.Unit != "web" {
+			return
+		}
+		if len(waiting) == 0 {
+			c.pod(ns, "web-abc", "web", "ContainerCreating")
+		}
+		if strings.Contains(e.Message, "ContainerCreating") {
+			fail.Store(true)
+		}
+		waiting = append(waiting, e.Message)
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*fast)
+	defer cancel()
+	if _, err := apply.Apply(ctx, p, s, apply.Targets{Workload: &target}, opts); err == nil {
+		t.Fatal("a Deployment with no controller became ready")
+	}
+	if len(waiting) != 2 || !strings.Contains(waiting[1], "pod web-abc container main: ContainerCreating") {
+		t.Errorf(
+			"waiting = %q, want the wait, then the wait with the pod's state, and nothing once pods cannot be read",
+			waiting,
+		)
+	}
+}
+
+// podListFails fails every pod list once fail is set.
+type podListFails struct {
+	dynamic.Interface
+	fail *atomic.Bool
+}
+
+func (d podListFails) Resource(gvr schema.GroupVersionResource) dynamic.NamespaceableResourceInterface {
+	r := d.Interface.Resource(gvr)
+	if gvr.Resource != "pods" {
+		return r
+	}
+	return podResource{NamespaceableResourceInterface: r, fail: d.fail}
+}
+
+type podResource struct {
+	dynamic.NamespaceableResourceInterface
+	fail *atomic.Bool
+}
+
+func (r podResource) Namespace(ns string) dynamic.ResourceInterface {
+	return podList{ResourceInterface: r.NamespaceableResourceInterface.Namespace(ns), fail: r.fail}
+}
+
+type podList struct {
+	dynamic.ResourceInterface
+	fail *atomic.Bool
+}
+
+func (l podList) List(ctx context.Context, o metav1.ListOptions) (*unstructured.UnstructuredList, error) {
+	if l.fail.Load() {
+		return nil, context.DeadlineExceeded
+	}
+	return l.ResourceInterface.List(ctx, o)
 }
