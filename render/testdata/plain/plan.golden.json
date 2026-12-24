@@ -456,6 +456,7 @@
                   {
                     "name": "secret-cert-file",
                     "secret": {
+                      "defaultMode": 288,
                       "items": [
                         {
                           "key": "cert",

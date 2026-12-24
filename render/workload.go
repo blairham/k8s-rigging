@@ -243,6 +243,10 @@ func (s *svcRender) secretRefs(c *corev1.Container) {
 		}
 		vol := "secret-" + strings.ToLower(strings.ReplaceAll(name, "_", "-"))
 		src := &corev1.SecretVolumeSource{SecretName: ref.Ref}
+		if ref.Mode != nil {
+			mode := int32(*ref.Mode) //nolint:gosec // validated as 0 to 0777
+			src.DefaultMode = &mode
+		}
 		mount := corev1.VolumeMount{Name: vol, MountPath: ref.File, ReadOnly: true}
 		if key != "" {
 			src.Items = []corev1.KeyToPath{{Key: key, Path: path.Base(ref.File)}}
