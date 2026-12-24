@@ -688,3 +688,54 @@ func TestCallerPodAnnotations(t *testing.T) {
 		t.Errorf("an annotation over %s rendered", hash)
 	}
 }
+
+// TestSidecarOwnsItsPort: a port a sidecar declares is declared on that
+// sidecar alone, and the Service still routes to it.
+func TestSidecarOwnsItsPort(t *testing.T) {
+	doc := "services:\n  cache:\n    image: x/c:1\n    ports: [{container: 6379}, {container: 9121}]\n" +
+		"    kubernetes:\n      sidecars:\n        - {name: proxy, image: x/p:1, ports: [{container: 6379}]}\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := render.Render(sp, render.Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := map[string][]int32{}
+	var svcPorts []int32
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			switch o.GetKind() {
+			case "Deployment":
+				var d appsv1.Deployment
+				if err := runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &d); err != nil {
+					t.Fatal(err)
+				}
+				for _, c := range d.Spec.Template.Spec.Containers {
+					for _, cp := range c.Ports {
+						ports[c.Name] = append(ports[c.Name], cp.ContainerPort)
+					}
+				}
+			case "Service":
+				var sv corev1.Service
+				if err := runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &sv); err != nil {
+					t.Fatal(err)
+				}
+				for _, sp := range sv.Spec.Ports {
+					svcPorts = append(svcPorts, sp.TargetPort.IntVal)
+				}
+			}
+		}
+	}
+	if !slices.Equal(ports["cache"], []int32{9121}) || !slices.Equal(ports["proxy"], []int32{6379}) {
+		t.Errorf("container ports = %v, want cache [9121], proxy [6379]", ports)
+	}
+	if !slices.Equal(svcPorts, []int32{6379, 9121}) {
+		t.Errorf("Service targets = %v, want [6379 9121]", svcPorts)
+	}
+}

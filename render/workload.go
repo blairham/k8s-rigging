@@ -140,6 +140,12 @@ func (s *svcRender) container() corev1.Container {
 	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
 	c.Env = append(s.podFieldEnv(), c.Env...)
 	for _, p := range s.svc.Ports {
+		// A port a sidecar declares is the sidecar's: it is the process
+		// listening there, and two containers of one pod declaring a port
+		// makes it look as though either could serve it.
+		if s.sidecarPort(p.Port) {
+			continue
+		}
 		c.Ports = append(c.Ports, corev1.ContainerPort{
 			Name:          p.Port.Name,
 			ContainerPort: int32(p.Port.Container),
@@ -699,4 +705,16 @@ func (s *svcRender) ingress() runtime.Object {
 		ing.Spec.TLS = append(ing.Spec.TLS, networkingv1.IngressTLS{Hosts: tls[name], SecretName: name})
 	}
 	return ing
+}
+
+// sidecarPort reports whether a sidecar declares p.
+func (s *svcRender) sidecarPort(p spec.Port) bool {
+	for _, sc := range s.svc.Sidecars {
+		if slices.ContainsFunc(sc.Ports, func(q spec.Port) bool {
+			return q.Container == p.Container && protocol(q) == protocol(p)
+		}) {
+			return true
+		}
+	}
+	return false
 }
