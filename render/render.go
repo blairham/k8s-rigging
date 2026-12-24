@@ -105,7 +105,7 @@ func Render(s *stack.Spec, in Inputs) (*Plan, error) {
 	}
 	p := &Plan{
 		identity: s.Identity, env: s.Env, clusterID: in.ClusterID, namespace: s.Namespace,
-		layered: s.Capabilities.Layered, images: r.images(),
+		layered: s.Capabilities.Layered, images: r.images(), more: s.Namespaces()[1:],
 	}
 	for _, u := range units {
 		p.workload = append(p.workload, *u)

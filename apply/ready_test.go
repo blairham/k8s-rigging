@@ -178,7 +178,8 @@ func (brokenDiscovery) ServerPreferredResources() ([]*metav1.APIResourceList, er
 // discovery is incomplete, that is an error, never "nothing there".
 func TestDownRefusesAPartialSweep(t *testing.T) {
 	target := &apply.Target{
-		Dynamic:   dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()),
+		Dynamic: dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+			map[schema.GroupVersionResource]string{{Version: "v1", Resource: "namespaces"}: "NamespaceList"}),
 		Discovery: brokenDiscovery{},
 	}
 	_, err := apply.Down(

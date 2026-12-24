@@ -27,6 +27,7 @@ services:
       startPeriod: 10s
     resources: {cpuRequest: 250m, memoryRequest: 128Mi, memoryLimit: 256Mi}
     kubernetes:
+      namespace: front
       nodeGroup: gpu
       podLabels: {tier: frontend}
       podAnnotations: {example.dev/owner: blog-team}

@@ -23,6 +23,7 @@ services:
       POSTGRES_PASSWORD: {ref: db-password}
     kubernetes:
       kind: StatefulSet
+      namespace: data
       storage: {size: 5Gi, class: standard}
   migrate:
     image: example.dev/shop/migrate:1

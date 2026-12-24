@@ -33,6 +33,7 @@ func Plan(ctx context.Context, spec *stack.Spec, deps Deps, opts Options) (*Set,
 	}
 	p := &planner{ctx: ctx, spec: spec, deps: deps, opts: opts, out: &Set{namespace: spec.Namespace}}
 	p.consumers = consumers(spec)
+	p.copies = map[string]map[string]*corev1.Secret{}
 	p.selected = map[string]bool{}
 	for _, s := range opts.Selection {
 		p.selected[s] = true
@@ -59,7 +60,8 @@ type planner struct {
 	ctx       context.Context //nolint:containedctx // one call's state, never stored beyond it
 	spec      *stack.Spec
 	out       *Set
-	consumers map[string][]string // secret name -> services that use it
+	consumers map[string][]string                  // secret name -> services that use it
+	copies    map[string]map[string]*corev1.Secret // secret name -> namespace -> the copy there, nil when missing
 	selected  map[string]bool
 	ca        *authority
 	problems  []error
@@ -134,29 +136,65 @@ func (p *planner) inSelection(svc string) bool {
 }
 
 // existing reads a Secret and checks it is the identity's to change.
+// homes are the namespaces a Secret the stack makes is written to: the
+// environment's own, then those of the services that use it, sorted. One
+// set of values is written to all of them, so every consumer reads the same.
+func (p *planner) homes(name string) []string {
+	out := []string{p.spec.Namespace}
+	for _, svc := range p.consumers[name] {
+		if ns := p.spec.ServiceNamespace(svc); !slices.Contains(out, ns) {
+			out = append(out, ns)
+		}
+	}
+	slices.Sort(out[1:])
+	return out
+}
+
+// existing reads every copy of a Secret the stack makes, and returns the one
+// its values come from: the environment's own, else the first copy found.
 func (p *planner) existing(name string) (*corev1.Secret, error) {
-	s, err := p.deps.Reader.Secret(p.ctx, p.spec.Namespace, name)
-	if err != nil {
-		return nil, fmt.Errorf("secret: reading %s/%s: %w", p.spec.Namespace, name, err)
+	copies := map[string]*corev1.Secret{}
+	var from *corev1.Secret
+	for _, ns := range p.homes(name) {
+		s, err := p.deps.Reader.Secret(p.ctx, ns, name)
+		if err != nil {
+			return nil, fmt.Errorf("secret: reading %s/%s: %w", ns, name, err)
+		}
+		if s != nil && !p.opts.Adopt && s.Labels[identity.ManagedByLabel] != p.spec.Identity.Name {
+			p.problems = append(p.problems, &ForeignError{Namespace: ns, Name: name})
+		}
+		copies[ns] = s
+		if from == nil {
+			from = s
+		}
 	}
-	if s != nil && !p.opts.Adopt && s.Labels[identity.ManagedByLabel] != p.spec.Identity.Name {
-		p.problems = append(p.problems, &ForeignError{Namespace: p.spec.Namespace, Name: name})
-	}
-	return s, nil
+	p.copies[name] = copies
+	return from, nil
 }
 
 // add records a managed entry, choosing the action from what exists.
+// add plans a Secret the stack makes. Its action is Create when no copy
+// exists, Keep when every copy holds this data, and Replace otherwise,
+// which writes every copy, a missing one included.
 func (p *planner) add(name string, kind Kind, typ corev1.SecretType, data map[string][]byte, old *corev1.Secret) {
 	action := Create
 	if old != nil {
-		action = Replace
-		if old.Type == typ && sameData(old.Data, data) {
-			action = Keep
+		action = Keep
+		for _, s := range p.copies[name] {
+			if s == nil || s.Type != typ || !sameData(s.Data, data) {
+				action = Replace
+			}
 		}
 	}
 	p.out.entries = append(p.out.entries, entry{
-		name: name, kind: kind, action: action, secretType: typ, data: data,
-		fingerprint: fingerprint(p.spec.Namespace, name, data), consumers: p.consumers[name],
+		name:        name,
+		kind:        kind,
+		action:      action,
+		secretType:  typ,
+		data:        data,
+		namespaces:  slices.Sorted(maps.Keys(p.copies[name])),
+		fingerprint: fingerprint(p.spec.Namespace, name, data),
+		consumers:   p.consumers[name],
 	})
 }
 
@@ -273,23 +311,31 @@ func (p *planner) authority() error {
 // stack does not make: it must exist, with the key asked for.
 func (p *planner) externals() error {
 	refs := p.externalRefs()
-	for _, name := range slices.Sorted(maps.Keys(refs)) {
-		s, err := p.deps.Reader.Secret(p.ctx, p.spec.Namespace, name)
+	for _, ref := range slices.SortedFunc(maps.Keys(refs), func(a, b externalRef) int {
+		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.namespace, b.namespace))
+	}) {
+		name, ns := ref.name, ref.namespace
+		s, err := p.deps.Reader.Secret(p.ctx, ns, name)
 		if err != nil {
-			return fmt.Errorf("secret: reading %s/%s: %w", p.spec.Namespace, name, err)
+			return fmt.Errorf("secret: reading %s/%s: %w", ns, name, err)
 		}
 		if s == nil {
-			p.problems = append(p.problems, &MissingError{Namespace: p.spec.Namespace, Name: name})
+			p.problems = append(p.problems, &MissingError{Namespace: ns, Name: name})
 			continue
 		}
-		keys := slices.Sorted(slices.Values(refs[name]))
+		keys := slices.Sorted(slices.Values(refs[ref]))
 		for _, k := range keys {
 			if _, ok := s.Data[k]; k != "" && !ok {
-				p.problems = append(p.problems, &MissingError{Namespace: p.spec.Namespace, Name: name, Key: k})
+				p.problems = append(p.problems, &MissingError{Namespace: ns, Name: name, Key: k})
 			}
 		}
+		if i := slices.IndexFunc(p.out.entries, func(e entry) bool { return e.external && e.name == name }); i >= 0 {
+			p.out.entries[i].namespaces = append(p.out.entries[i].namespaces, ns)
+			continue
+		}
 		p.out.entries = append(p.out.entries, entry{
-			name: name, kind: KindExternal, action: Keep, secretType: s.Type, external: true,
+			namespaces: []string{ns},
+			name:       name, kind: KindExternal, action: Keep, secretType: s.Type, external: true,
 			keys:        slices.Sorted(maps.Keys(s.Data)),
 			fingerprint: fingerprint(p.spec.Namespace, name, s.Data), consumers: p.consumers[name],
 		})
@@ -297,17 +343,22 @@ func (p *planner) externals() error {
 	return nil
 }
 
+// externalRef is a Secret the stack does not make, in a namespace a
+// selected service that uses it lives in.
+type externalRef struct{ name, namespace string }
+
 // externalRefs maps each Secret a selected service uses that the stack does
-// not make to the keys asked of it.
-func (p *planner) externalRefs() map[string][]string {
-	refs := map[string][]string{}
+// not make, in that service's namespace, to the keys asked of it.
+func (p *planner) externalRefs() map[externalRef][]string {
+	refs := map[externalRef][]string{}
 	for _, name := range slices.Sorted(maps.Keys(p.spec.Services)) {
 		if !p.inSelection(name) {
 			continue
 		}
 		for _, ref := range p.spec.Services[name].Model.Secrets {
-			if _, made := p.spec.Stack.Secrets[ref.Ref]; !made && !slices.Contains(refs[ref.Ref], ref.Key) {
-				refs[ref.Ref] = append(refs[ref.Ref], ref.Key)
+			k := externalRef{name: ref.Ref, namespace: p.spec.ServiceNamespace(name)}
+			if _, made := p.spec.Stack.Secrets[ref.Ref]; !made && !slices.Contains(refs[k], ref.Key) {
+				refs[k] = append(refs[k], ref.Key)
 			}
 		}
 	}

@@ -239,3 +239,53 @@ func TestPortKey(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveServiceNamespace: a namespace a service names is prefixed with
+// the environment's on a shared cluster, used as written with a control
+// plane of its own, and the environment's own when it names none.
+func TestResolveServiceNamespace(t *testing.T) {
+	const doc = "services:\n  web:\n    image: w\n    kubernetes: {namespace: front}\n" +
+		"  api:\n    image: a\n    kubernetes: {namespace: back}\n" +
+		"  db:\n    image: d\n    kubernetes: {namespace: back}\n" +
+		"  cache:\n    image: c\n"
+	for _, tc := range []struct {
+		want      map[string]string
+		isolation string
+		caps      capability.Capabilities
+	}{
+		{want: map[string]string{
+			"web": "rigging-demo-front", "api": "rigging-demo-back", "db": "rigging-demo-back", "cache": "rigging-demo",
+		}},
+		{isolation: "kubernetes: {isolation: dedicated}\n", caps: capability.Capabilities{Layered: true}, want: map[string]string{
+			"web": "front", "api": "back", "db": "back", "cache": "rigging-demo",
+		}},
+	} {
+		got, err := stack.Resolve(
+			load(t, tc.isolation+doc),
+			stack.ResolveInput{Env: identity.Env{Name: "demo"}, Capabilities: tc.caps},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for svc, ns := range tc.want {
+			if g := got.ServiceNamespace(svc); g != ns {
+				t.Errorf("%q: %s in %q, want %q", tc.isolation, svc, g, ns)
+			}
+		}
+		wantAll := []string{"rigging-demo", tc.want["api"], tc.want["web"]}
+		if all := got.Namespaces(); !reflect.DeepEqual(all, wantAll) {
+			t.Errorf("%q: Namespaces = %v, want %v", tc.isolation, all, wantAll)
+		}
+	}
+}
+
+// TestResolveServiceNamespaceTooLong: a prefixed namespace past 63
+// characters is a problem at resolve, where the prefix is known.
+func TestResolveServiceNamespaceTooLong(t *testing.T) {
+	s := load(t, "services:\n  web:\n    image: w\n    kubernetes: {namespace: "+strings.Repeat("n", 51)+"}\n")
+	_, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err == nil ||
+		!strings.Contains(err.Error(), "services.web.kubernetes.namespace: the namespace \"rigging-demo-nnn") {
+		t.Errorf("got %v", err)
+	}
+}

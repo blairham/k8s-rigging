@@ -633,3 +633,76 @@ func (l podList) List(ctx context.Context, o metav1.ListOptions) (*unstructured.
 	}
 	return l.ResourceInterface.List(ctx, o)
 }
+
+const splitShop = `apiVersion: v1alpha1
+name: shop
+kubernetes:
+  secrets:
+    db-password: {generate: {length: 16}}
+services:
+  web:
+    image: example.dev/web:1
+    ports: [{container: 3000}]
+    secrets:
+      DB_PASSWORD: {ref: db-password}
+    kubernetes: {namespace: front}
+`
+
+// TestServiceNamespace: a service that names a namespace is applied there,
+// in a namespace this tool creates and owns, with the Secrets it uses
+// copied in; Down deletes that namespace as well as the environment's.
+func TestServiceNamespace(t *testing.T) {
+	c := envtest(t)
+	env := identity.Env{Name: "split"}
+	p, s := c.build(splitShop, env, capability.Capabilities{})
+	ns, front := p.Namespace(), p.Namespace()+"-front"
+	if got := p.Namespaces(); !slices.Equal(got, []string{ns, front}) {
+		t.Fatalf("Namespaces = %v", got)
+	}
+	c.controller(front, nil)
+	if _, err := apply.Apply(t.Context(), p, s, apply.Targets{Workload: c.target}, apply.Options{Poll: fast}); err != nil {
+		t.Fatal(err)
+	}
+	live := c.get(gvr("", "namespaces"), "", front)
+	if live == nil || live.GetAnnotations()[identity.Default().OwnedNamespaceAnnotation()] != "true" {
+		t.Fatalf("the service's namespace was not created as owned: %v", live)
+	}
+	if c.get(deployments(), front, "web") == nil || c.get(deployments(), ns, "web") != nil {
+		t.Error("web is not in its own namespace alone")
+	}
+	for _, n := range []string{ns, front} {
+		if c.get(gvr("", "secrets"), n, "db-password") == nil {
+			t.Errorf("db-password is missing from %s", n)
+		}
+	}
+	res, err := apply.Down(t.Context(), identity.Default(), env, apply.Targets{Workload: c.target}, apply.DownOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{ns, front} {
+		if !slices.Contains(refs(res.Deleted), "Namespace "+n) {
+			t.Errorf("Namespace %s was not deleted: %v", n, refs(res.Deleted))
+		}
+	}
+	if c.get(deployments(), front, "web") != nil {
+		t.Error("web remains")
+	}
+}
+
+// TestServiceNamespaceProtected: a service namespace the caller reserves
+// stops Apply before anything is written.
+func TestServiceNamespaceProtected(t *testing.T) {
+	c := envtest(t)
+	p, s := c.build(splitShop, identity.Env{Name: "guarded"}, capability.Capabilities{})
+	front := p.Namespace() + "-front"
+	_, err := apply.Apply(t.Context(), p, s, apply.Targets{Workload: c.target}, apply.Options{
+		Poll: fast, Protect: func(n string) bool { return n == front },
+	})
+	var pe *apply.ProtectedError
+	if !errors.As(err, &pe) || pe.Namespace != front {
+		t.Fatalf("got %v, want a *ProtectedError for %s", err, front)
+	}
+	if c.get(gvr("", "namespaces"), "", p.Namespace()) != nil {
+		t.Error("the environment's namespace was created")
+	}
+}
