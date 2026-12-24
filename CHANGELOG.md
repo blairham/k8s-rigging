@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/blairham/k8s-rigging/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cluster:** package cluster/existing is removed. Open a session with cluster-providers' existing provider and wrap it with cluster.FromProvider. A missing context is now that module's cluster.NotFoundError rather than existing.ContextError.
+
+### Added
+
+* **cluster:** reach clusters through cluster-providers ([#51](https://github.com/blairham/k8s-rigging/issues/51)) ([7ecfcd8](https://github.com/blairham/k8s-rigging/commit/7ecfcd87af1fd992287e70a7b7beca6a91c19a30))
+
 ## [0.4.0](https://github.com/blairham/k8s-rigging/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
