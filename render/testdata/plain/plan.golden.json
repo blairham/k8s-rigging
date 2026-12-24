@@ -25,6 +25,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -55,6 +56,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -73,6 +75,7 @@
             },
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -124,6 +127,7 @@
             },
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -148,6 +152,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "web",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "web",
@@ -522,6 +527,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "worker",
               "rigging.io/environment": "demo",
               "rigging.io/level": "1",
               "rigging.io/owner": "alice",
@@ -547,6 +553,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "worker",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "worker"

@@ -69,6 +69,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -84,6 +85,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -140,6 +142,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -167,6 +170,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -197,6 +201,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -225,6 +230,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "db",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "db"
@@ -274,6 +280,7 @@
                 "metadata": {
                   "labels": {
                     "app.kubernetes.io/managed-by": "rigging",
+                    "app.kubernetes.io/name": "db",
                     "rigging.io/environment": "demo",
                     "rigging.io/level": "0",
                     "rigging.io/owner": "alice",
@@ -312,6 +319,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -340,6 +348,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -363,6 +372,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "web",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "web"
@@ -394,6 +404,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
               "rigging.io/level": "0",
               "rigging.io/owner": "alice",
@@ -466,6 +477,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "migrate",
               "rigging.io/environment": "demo",
               "rigging.io/level": "1",
               "rigging.io/owner": "alice",
@@ -484,6 +496,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "migrate",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "migrate"
@@ -532,6 +545,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
               "rigging.io/level": "2",
               "rigging.io/owner": "alice",
@@ -560,6 +574,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
               "rigging.io/level": "2",
               "rigging.io/owner": "alice",
@@ -584,6 +599,7 @@
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
+                  "app.kubernetes.io/name": "api",
                   "rigging.io/environment": "demo",
                   "rigging.io/owner": "alice",
                   "rigging.io/service": "api",
@@ -758,6 +774,7 @@
           "metadata": {
             "labels": {
               "app.kubernetes.io/managed-by": "rigging",
+              "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
               "rigging.io/level": "2",
               "rigging.io/owner": "alice",
