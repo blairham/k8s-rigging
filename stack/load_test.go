@@ -187,6 +187,18 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "job ttl",
+			doc: "services:\n  a:\n    image: a\n    kubernetes: {kind: Job, job: {ttlAfterFinished: 10s}}\n" +
+				"  b:\n    image: b\n    kubernetes: {kind: Job, job: {ttlAfterFinished: 90.5s}}\n" +
+				"  c:\n    image: c\n    kubernetes: {kind: Job, job: {ttlAfterFinished: soon}}\n" +
+				"  d:\n    image: d\n    kubernetes: {kind: Job, job: {ttlAfterFinished: 1m}}\n",
+			want: []string{
+				`4:53: services.a.kubernetes.job.ttlAfterFinished: must be a whole number of seconds, at least 1m0s, such as "10m"`,
+				`7:53: services.b.kubernetes.job.ttlAfterFinished: must be a whole number of seconds, at least 1m0s, such as "10m"`,
+				`10:53: services.c.kubernetes.job.ttlAfterFinished: must be a whole number of seconds, at least 1m0s, such as "10m"`,
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

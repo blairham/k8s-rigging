@@ -126,6 +126,11 @@ type JobSettings struct {
 	BackoffLimit *int32
 	// ActiveDeadline bounds how long the Job may run. Zero means no bound.
 	ActiveDeadline time.Duration
+	// TTLAfterFinished is how long a finished Job and its pods are kept
+	// before the cluster deletes them. Zero means they are kept until the
+	// environment is torn down. A Job deleted this way is created and run
+	// again by the next bring-up, as a Job whose content changed is.
+	TTLAfterFinished time.Duration
 }
 
 // Expose routes HTTP requests for Host and Path to one port of a service.
@@ -165,6 +170,10 @@ type TLS struct {
 	// Validity is how long the certificate is valid.
 	Validity time.Duration
 }
+
+// MinJobTTL is the shortest TTLAfterFinished a stack may ask for: a Job
+// deleted sooner could be gone before a bring-up sees it complete.
+const MinJobTTL = time.Minute
 
 // The defaults the loader fills in.
 const (
