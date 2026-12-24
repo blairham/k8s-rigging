@@ -50,6 +50,7 @@ type fileService struct {
 
 type fileContainer struct {
 	Environment map[string]at[string] `yaml:"environment"`
+	Files       []fileFile            `yaml:"files"`
 	Readiness   *fileReadiness        `yaml:"readiness"`
 	Resources   *fileResources        `yaml:"resources"`
 	Ports       []filePort            `yaml:"ports"`

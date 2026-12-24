@@ -43,6 +43,8 @@ services:
           ports: [{name: warm, container: 9102}]
           readiness: {http: {port: warm, path: /ready}, interval: 2s, retries: 3}
           resources: {cpuRequest: 20m, memoryLimit: 64Mi}
+          files:
+            - {path: /etc/warmer/urls.txt, content: "/\n/about\n"}
         - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8080}]}
   worker:
     image: example.dev/blog/worker:2

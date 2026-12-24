@@ -47,6 +47,8 @@ type svcRender struct {
 	pvcs    []runtime.Object // objects the workload needs first: claims, the files ConfigMap
 	secrets []string
 	svc     stack.ResolvedService
+	// own are the file mounts of one init or sidecar container, by name.
+	own map[string][]corev1.VolumeMount
 }
 
 // service renders one service's unit, or returns nil after recording why
@@ -153,7 +155,7 @@ func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, fie
 		Image:        main.Image,
 		Command:      slices.Clone(x.Entrypoint),
 		Args:         slices.Clone(x.Command),
-		VolumeMounts: slices.Clone(main.VolumeMounts),
+		VolumeMounts: slices.Concat(main.VolumeMounts, s.own[x.Name]),
 	}
 	if x.Image != "" {
 		c.Image = x.Image
@@ -340,8 +342,7 @@ func (s *svcRender) storage() {
 
 // files holds the service's files in one ConfigMap, mounted file by file.
 func (s *svcRender) files() {
-	files := s.svc.Settings.Files
-	if len(files) == 0 {
+	if len(s.podFiles()) == 0 {
 		return
 	}
 	cm := &corev1.ConfigMap{
@@ -350,20 +351,36 @@ func (s *svcRender) files() {
 		Data:       map[string]string{},
 	}
 	src := &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: cm.Name}}
-	for _, f := range files {
+	add := func(f stack.File) corev1.VolumeMount {
 		key := stack.FileKey(f.Path)
 		cm.Data[key] = f.Content
 		src.Items = append(src.Items, corev1.KeyToPath{Key: key, Path: key, Mode: f.Mode})
-		s.mounts = append(
-			s.mounts,
-			corev1.VolumeMount{Name: stack.FilesVolume, MountPath: f.Path, SubPath: key, ReadOnly: true},
-		)
+		return corev1.VolumeMount{Name: stack.FilesVolume, MountPath: f.Path, SubPath: key, ReadOnly: true}
+	}
+	for _, f := range s.svc.Settings.Files {
+		s.mounts = append(s.mounts, add(f))
+	}
+	s.own = map[string][]corev1.VolumeMount{}
+	for _, x := range slices.Concat(s.svc.Init, s.svc.Sidecars) {
+		for _, f := range x.Files {
+			s.own[x.Name] = append(s.own[x.Name], add(f))
+		}
 	}
 	s.pvcs = append(s.pvcs, cm)
 	s.volumes = append(
 		s.volumes,
 		corev1.Volume{Name: stack.FilesVolume, VolumeSource: corev1.VolumeSource{ConfigMap: src}},
 	)
+}
+
+// podFiles are every file written into the pod: the service's, then each
+// init and sidecar container's own.
+func (s *svcRender) podFiles() []stack.File {
+	out := slices.Clone(s.svc.Settings.Files)
+	for _, x := range slices.Concat(s.svc.Init, s.svc.Sidecars) {
+		out = append(out, x.Files...)
+	}
+	return out
 }
 
 // filesConfigMap names the ConfigMap that holds a service's files.
@@ -419,7 +436,7 @@ func (s *svcRender) contentHash() string {
 		info, _ := s.planned(name)
 		parts = append(parts, []byte(name), []byte(info.Fingerprint))
 	}
-	for _, f := range s.svc.Settings.Files {
+	for _, f := range s.podFiles() {
 		mode := "default"
 		if f.Mode != nil {
 			mode = strconv.FormatInt(int64(*f.Mode), 8)

@@ -148,6 +148,9 @@ type Container struct {
 	Readiness *spec.Readiness
 	// Resources are the container's requests and limits.
 	Resources *spec.Resources
+	// Files are written into this container only, beside the service's
+	// files, which every container of the pod gets.
+	Files []File
 }
 
 // File is a file written into a service's containers from content in the
