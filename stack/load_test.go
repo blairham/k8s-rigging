@@ -257,6 +257,29 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "sidecar ports, readiness and resources",
+			doc: "services:\n  web:\n    image: w\n    ports: [{name: http, container: 8080}]\n    kubernetes:\n" +
+				"      init:\n        - {name: setup, ports: [{container: 1}], readiness: {exec: [true]}}\n" +
+				"      sidecars:\n" +
+				"        - {name: a, ports: [{container: 9001}, {name: http, container: 9000}, {container: 0}, {name: web, container: 8080}]}\n" +
+				"        - {name: proxy, ports: [{container: 8080}, {container: 9001}]}\n" +
+				"        - {name: b, readiness: {http: {port: nope, path: x}, interval: soon}}\n" +
+				"        - {name: c, resources: {cpuRequest: 2, cpuLimit: 1, memoryLimit: lots}}\n",
+			want: []string{
+				"7:18: services.web.kubernetes.init[0].readiness: an init container runs to completion: it has no readiness",
+				"7:45: services.web.kubernetes.init[0].ports: an init container runs to completion: it has no ports",
+				`9:55: services.web.kubernetes.sidecars[0].ports[1].name: the pod already has a port named "http"`,
+				"9:91: services.web.kubernetes.sidecars[0].ports[2].container: a port between 1 and 65535 is required",
+				`9:102: services.web.kubernetes.sidecars[0].ports[3].name: port 8080 is the service's port "http": give it that name or none`,
+				"10:64: services.web.kubernetes.sidecars[1].ports[1].container: another sidecar already listens on port 9001",
+				`11:18: services.web.kubernetes.sidecars[2].readiness.http.path: must start with /`,
+				`11:18: services.web.kubernetes.sidecars[2].readiness.http.port: no port named "nope" in this service`,
+				`11:72: services.web.kubernetes.sidecars[2].readiness.interval: "soon" is not a duration such as "5s"`,
+				"12:18: services.web.kubernetes.sidecars[3].resources.cpuRequest: request 2 is above limit 1",
+				`12:18: services.web.kubernetes.sidecars[3].resources.memoryLimit: "lots" is not a quantity such as "250m", "2" or "512Mi"`,
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

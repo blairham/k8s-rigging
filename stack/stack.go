@@ -139,6 +139,15 @@ type Container struct {
 	Entrypoint []string
 	// Command replaces the image's command when set.
 	Command []string
+	// Ports are a sidecar's own ports. The service's Service publishes
+	// them beside the service's ports. Empty for an init container.
+	Ports []spec.Port
+	// Readiness says when a sidecar is ready; the pod is ready only once
+	// every container that has one is. Nil means the sidecar never holds
+	// the pod back. Always nil for an init container.
+	Readiness *spec.Readiness
+	// Resources are the container's requests and limits.
+	Resources *spec.Resources
 }
 
 // File is a file written into a service's containers from content in the

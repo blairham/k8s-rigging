@@ -315,12 +315,16 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
 	out.Files = l.files(b, p+".files", svc, f.Files)
-	names := map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true}
+	pod := &podNames{
+		containers: map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true},
+		ports:      slices.Clone(svc.Ports),
+		service:    svc.Ports,
+	}
 	for i, c := range f.Init {
-		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, names))
+		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, pod, false))
 	}
 	for i, c := range f.Sidecars {
-		out.Sidecars = append(out.Sidecars, l.container(b, fmt.Sprintf("%s.sidecars[%d]", p, i), c, names))
+		out.Sidecars = append(out.Sidecars, l.container(b, fmt.Sprintf("%s.sidecars[%d]", p, i), c, pod, true))
 	}
 	if out.Kind == Job && len(f.Sidecars) > 0 {
 		errorf(l, b, f.Sidecars[0].Name, p+".sidecars",
@@ -329,9 +333,18 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	return out
 }
 
-// container checks an init or sidecar container. names holds the names
-// already used in the pod, starting with the service's own container.
-func (l *loader) container(b spec.Block, p string, f fileContainer, names map[string]bool) Container {
+// podNames are the container names and ports already used in one pod,
+// starting with the service's own.
+type podNames struct {
+	containers map[string]bool
+	ports      []spec.Port // every port in the pod, the service's first
+	service    []spec.Port // the service's own ports
+}
+
+// container checks an init or sidecar container. Only a sidecar may have
+// ports or readiness: an init container runs to completion first.
+func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podNames, sidecar bool) Container {
+	names := pod.containers
 	out := Container{
 		Name:       f.Name.V,
 		Image:      f.Image.V,
@@ -365,7 +378,118 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, names map[st
 		}
 		out.Environment[k] = v.V
 	}
+	if !sidecar {
+		if len(f.Ports) > 0 {
+			errorf(l, b, f.Ports[0].Container, p+".ports", "an init container runs to completion: it has no ports")
+		}
+		if f.Readiness != nil {
+			errorf(l, b, f.Name, p+".readiness", "an init container runs to completion: it has no readiness")
+		}
+	}
+	out.Ports = l.containerPorts(b, p, f.Ports, pod)
+	out.Readiness = l.readiness(b, p+".readiness", f.Readiness)
+	if r := f.Resources; r != nil {
+		out.Resources = &spec.Resources{
+			CPURequest: r.CPURequest.V, CPULimit: r.CPULimit.V,
+			MemoryRequest: r.MemoryRequest.V, MemoryLimit: r.MemoryLimit.V,
+		}
+	}
+	l.modelChecks(b, p, f.Name, out)
 	return out
+}
+
+// containerPorts checks a sidecar's ports against every port already in
+// the pod: two containers of one pod cannot listen on one port, and the
+// Service publishes them all under their names.
+func (l *loader) containerPorts(b spec.Block, p string, in []filePort, pod *podNames) []spec.Port {
+	out := make([]spec.Port, 0, len(in))
+	for i, f := range in {
+		pp := fmt.Sprintf("%s.ports[%d]", p, i)
+		port := spec.Port{Name: f.Name.V, Container: f.Container.V, Protocol: spec.TCP}
+		if i := slices.IndexFunc(pod.service, func(sp spec.Port) bool { return sp.Container == port.Container }); i >= 0 {
+			// A proxy in front of the service serves the service's own port,
+			// which the Service already publishes.
+			if own := pod.service[i].Name; port.Name != own && port.Name != "" {
+				errorf(l, b, f.Name, pp+".name", "port %d is the service's port %q: give it that name or none",
+					port.Container, own)
+			}
+			port.Name = pod.service[i].Name
+			out = append(out, port)
+			continue
+		}
+		switch {
+		case !f.Container.Set || port.Container < 1 || port.Container > 65535:
+			errorf(l, b, f.Container, pp+".container", "a port between 1 and 65535 is required")
+			continue
+		case port.Name != "" && len(validation.IsValidPortName(port.Name)) > 0:
+			errorf(l, b, f.Name, pp+".name", "%q is not a valid port name", port.Name)
+		case hasPort(pod.ports, strconv.Itoa(port.Container)):
+			errorf(l, b, f.Container, pp+".container", "another sidecar already listens on port %d", port.Container)
+		case port.Name != "" && hasPort(pod.ports, port.Name):
+			errorf(l, b, f.Name, pp+".name", "the pod already has a port named %q", port.Name)
+		}
+		pod.ports = append(pod.ports, port)
+		out = append(out, port)
+	}
+	return out
+}
+
+// readiness turns a sidecar's readiness into the model's type.
+func (l *loader) readiness(b spec.Block, p string, f *fileReadiness) *spec.Readiness {
+	if f == nil {
+		return nil
+	}
+	out := &spec.Readiness{Exec: f.Exec, Retries: f.Retries.V}
+	if f.HTTP != nil {
+		out.HTTP = &spec.HTTPProbe{Port: f.HTTP.Port.V, Path: f.HTTP.Path.V}
+	}
+	if f.TCP != nil {
+		out.TCP = &spec.TCPProbe{Port: f.TCP.Port.V}
+	}
+	for _, d := range []struct {
+		out  *time.Duration
+		name string
+		in   at[string]
+	}{
+		{name: "interval", in: f.Interval, out: &out.Interval},
+		{name: "timeout", in: f.Timeout, out: &out.Timeout},
+		{name: "startPeriod", in: f.StartPeriod, out: &out.StartPeriod},
+	} {
+		if !d.in.Set {
+			continue
+		}
+		v, err := time.ParseDuration(d.in.V)
+		if err != nil {
+			errorf(l, b, d.in, p+"."+d.name, "%q is not a duration such as \"5s\"", d.in.V)
+			continue
+		}
+		*d.out = v
+	}
+	return out
+}
+
+// modelChecks checks a container's readiness and resources with the
+// model's own rules, so they read exactly as a service's do: it validates
+// a one-service model holding them and the container's ports.
+func (l *loader) modelChecks(b spec.Block, p string, name at[string], c Container) {
+	if c.Readiness == nil && c.Resources == nil {
+		return
+	}
+	const probe = "container"
+	m := &spec.Stack{Services: map[string]spec.Service{probe: {
+		Image: "check", Ports: c.Ports, Readiness: c.Readiness, Resources: c.Resources,
+	}}}
+	var verr *spec.ValidationError
+	if err := spec.Validate(m); !errors.As(err, &verr) {
+		return
+	}
+	for _, pr := range verr.Problems {
+		rest, ok := strings.CutPrefix(pr.Path, "services."+probe+".")
+		if !ok || (!strings.HasPrefix(rest, "readiness") && !strings.HasPrefix(rest, "resources")) {
+			continue
+		}
+		errorf(l, b, name, p+"."+rest, "%s", pr.Message)
+	}
 }
 
 // files checks the files a service writes: each at an absolute, clean

@@ -190,7 +190,7 @@ func (r *resolver) containers(in []Container) []Container {
 	}
 	out := make([]Container, 0, len(in))
 	for _, c := range in {
-		c.Entrypoint, c.Command = slices.Clone(c.Entrypoint), slices.Clone(c.Command)
+		c.Entrypoint, c.Command, c.Ports = slices.Clone(c.Entrypoint), slices.Clone(c.Command), slices.Clone(c.Ports)
 		if c.Environment != nil {
 			env := make(map[string]string, len(c.Environment))
 			for k, v := range c.Environment {
