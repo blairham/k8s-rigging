@@ -15,9 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/stack-spec/backends"
-
-	"github.com/blairham/k8s-rigging/cluster/existing"
 )
 
 var update = flag.Bool("update", false, "rewrite docs/cli.md")

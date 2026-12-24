@@ -49,5 +49,6 @@ func (c *DownCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	return c.fail(t.engine.Down(c.ctx, t.session, ref, engine.DownOptions{Events: c.events()}))
 }

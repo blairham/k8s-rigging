@@ -57,6 +57,7 @@ func (c *DescribeCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	d, err := t.engine.Describe(c.ctx, t.session, ref)
 	if err != nil {
 		return c.fail(err)

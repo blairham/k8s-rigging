@@ -25,8 +25,7 @@ embedding tool can do anything the CLI does.
 | `secret` | `Plan` decides every Secret for an environment (generated, TLS from its own CA, caller-supplied, external) with an injected clock and randomness; a `Set` never prints values |
 | `render` | `Render` (pure) turns a `stack.Spec` and a `secret.Set` into a `Plan` of units in two scopes, workload and host; `Extension` adds objects |
 | `apply` | makes a `render.Plan` real: one KEP-3659 ApplySet per scope (widen, server-side apply level by level with readiness, prune, narrow), refusing objects it did not create unless adopting; `Down` tears an environment down from the cluster alone |
-| `cluster` | clients for a stack-spec engine session, and the cluster's capabilities (from the session, else discovered) and stable ID (the `kube-system` UID) |
-| `cluster/existing` | the `existing` provider: one context of a kubeconfig, narrowed to that context, never read from a default location |
+| `cluster` | clients for a stack-spec engine session, and the cluster's capabilities (from the session, else discovered) and stable ID (the `kube-system` UID); `FromProvider` adapts a `github.com/blairham/cluster-providers` session, the CLI's only way to a cluster |
 | `inspect` | reads environments back by their labels alone: `List`, `Describe`, a health per environment and a state per service |
 | `rigging` (root) | `Engine`, stack-spec's engine contract on top of all of the above, run against stack-spec's conformance suite; `Plan` and `List` besides |
 | `command`, `cmd/k8s-rigging` | the CLI: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe`, `version`; the backend comes from `backends.yaml` and flags through stack-spec's `backends` package |

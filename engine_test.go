@@ -23,7 +23,6 @@ import (
 
 	rigging "github.com/blairham/k8s-rigging"
 	"github.com/blairham/k8s-rigging/cluster"
-	"github.com/blairham/k8s-rigging/cluster/existing"
 	"github.com/blairham/k8s-rigging/inspect"
 	"github.com/blairham/k8s-rigging/internal/kubetest"
 )
@@ -39,7 +38,7 @@ const fast = 20 * time.Millisecond
 
 // session connects to the envtest server through the existing provider,
 // with a stand-in controller running until the test ends.
-func session(t *testing.T, fail func(string) bool) (*existing.Session, *cluster.Clients) {
+func session(t *testing.T, fail func(string) bool) (*cluster.Session, *cluster.Clients) {
 	t.Helper()
 	if server == nil {
 		t.Skip("KUBEBUILDER_ASSETS is not set: no envtest binaries")
@@ -50,10 +49,7 @@ func session(t *testing.T, fail func(string) bool) (*existing.Session, *cluster.
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := existing.New(t.Context(), kc, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess := cluster.FromProvider(kubetest.Session(t, kc))
 	c, err := cluster.Connect(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)

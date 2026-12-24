@@ -64,6 +64,7 @@ func (c *PlanCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	p, err := t.engine.Plan(c.ctx, s, t.session, ref)
 	if err != nil {
 		return c.fail(err)
