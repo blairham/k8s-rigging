@@ -111,6 +111,10 @@ type Service struct {
 	// given ownership of its volumes, so an image that runs as a non-root
 	// user can write its storage. Nil means none.
 	FSGroup *int64
+	// EphemeralStorage bounds the node-local disk the service's own
+	// container uses: its writable layer, logs and emptyDir volumes. Nil
+	// means no bound.
+	EphemeralStorage *EphemeralStorage
 	// ContainerName names the service's own container. Empty means the
 	// service's name.
 	ContainerName string
@@ -309,3 +313,10 @@ type Leases struct {
 
 // Grants reports whether l grants anything.
 func (l *Leases) Grants() bool { return l != nil && (len(l.Hold) > 0 || l.Read) }
+
+// EphemeralStorage is a request and a limit of node-local disk. Either may be
+// empty.
+type EphemeralStorage struct {
+	Request resource.Quantity
+	Limit   resource.Quantity
+}

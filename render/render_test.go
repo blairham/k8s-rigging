@@ -611,3 +611,43 @@ func TestPullPolicies(t *testing.T) {
 		}
 	}
 }
+
+// TestEphemeralStorage: a service's ephemeral storage bounds its own
+// container's requests and limits.
+func TestEphemeralStorage(t *testing.T) {
+	doc := "services:\n  web:\n    image: x/w:1\n    resources: {memoryLimit: 1Gi}\n" +
+		"    kubernetes: {ephemeralStorage: {request: 1Gi, limit: 4Gi}}\n"
+	s, err := stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := render.Render(sp, render.Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if o.GetKind() != "Deployment" {
+				continue
+			}
+			var d appsv1.Deployment
+			if err := runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &d); err != nil {
+				t.Fatal(err)
+			}
+			r := d.Spec.Template.Spec.Containers[0].Resources
+			if got := r.Requests.StorageEphemeral().String(); got != "1Gi" {
+				t.Errorf("ephemeral request = %s", got)
+			}
+			if got := r.Limits.StorageEphemeral().String(); got != "4Gi" {
+				t.Errorf("ephemeral limit = %s", got)
+			}
+			if got := r.Limits.Memory().String(); got != "1Gi" {
+				t.Errorf("memory limit = %s", got)
+			}
+		}
+	}
+}

@@ -147,6 +147,17 @@ func (s *svcRender) container() corev1.Container {
 		})
 	}
 	c.Resources = s.resources(s.svc.Model.Resources, s.path)
+	if e := s.svc.Settings.EphemeralStorage; e != nil {
+		for list, q := range map[*corev1.ResourceList]resource.Quantity{&c.Resources.Requests: e.Request, &c.Resources.Limits: e.Limit} {
+			if q.IsZero() {
+				continue
+			}
+			if *list == nil {
+				*list = corev1.ResourceList{}
+			}
+			(*list)[corev1.ResourceEphemeralStorage] = q
+		}
+	}
 	c.ReadinessProbe = probe(s.svc.Model.Readiness)
 	s.storage()
 	s.files()

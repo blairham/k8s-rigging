@@ -314,6 +314,15 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "ephemeral storage",
+			doc: "services:\n  web:\n    image: w\n    kubernetes: {ephemeralStorage: {request: 2Gi, limit: 1Gi}}\n" +
+				"  api:\n    image: a\n    kubernetes: {ephemeralStorage: {limit: lots}}\n",
+			want: []string{
+				"4:46: services.web.kubernetes.ephemeralStorage.request: is more than the limit",
+				`7:44: services.api.kubernetes.ephemeralStorage.limit: "lots" is not a positive quantity`,
+			},
+		},
+		{
 			name: "leases",
 			doc: "services:\n  web:\n    image: w\n    kubernetes: {leases: {hold: [Bad_Name, a, a], namespace: kube-x}}\n" +
 				"  default:\n    image: d\n    kubernetes: {leases: {read: true}}\n",

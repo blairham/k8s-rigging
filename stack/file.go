@@ -43,6 +43,7 @@ type fileService struct {
 	NodeGroup       at[string]            `yaml:"nodeGroup"`
 	Strategy        at[string]            `yaml:"strategy"`
 	FSGroup         at[int64]             `yaml:"fsGroup"`
+	Ephemeral       *fileEphemeral        `yaml:"ephemeralStorage"`
 	PodFields       map[string]at[string] `yaml:"podFields"`
 	ContainerName   at[string]            `yaml:"containerName"`
 	Namespace       at[string]            `yaml:"namespace"`
@@ -142,4 +143,9 @@ type fileLeases struct {
 	Hold      []at[string] `yaml:"hold"`
 	Namespace at[string]   `yaml:"namespace"`
 	Read      at[bool]     `yaml:"read"`
+}
+
+type fileEphemeral struct {
+	Request at[string] `yaml:"request"`
+	Limit   at[string] `yaml:"limit"`
 }
