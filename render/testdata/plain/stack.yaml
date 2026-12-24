@@ -49,6 +49,10 @@ services:
           resources: {cpuRequest: 20m, memoryLimit: 64Mi}
           files:
             - {path: /etc/warmer/urls.txt, content: "/\n/about\n"}
+        - name: log-shipper
+          image: example.dev/blog/shipper:1
+          inheritEnvironment: false
+          environment: {SHIP_TO: logs.example.dev}
         - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8080}]}
   worker:
     image: example.dev/blog/worker:2

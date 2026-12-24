@@ -373,10 +373,11 @@ type podNames struct {
 func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podNames, sidecar bool) Container {
 	names := pod.containers
 	out := Container{
-		Name:       f.Name.V,
-		Image:      f.Image.V,
-		Entrypoint: f.Entrypoint,
-		Command:    f.Command,
+		Name:           f.Name.V,
+		Image:          f.Image.V,
+		Entrypoint:     f.Entrypoint,
+		Command:        f.Command,
+		OwnEnvironment: f.Inherit.Set && !f.Inherit.V,
 	}
 	switch {
 	case !f.Name.Set:
@@ -391,23 +392,7 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podName
 	if f.Image.Set && strings.TrimSpace(out.Image) == "" {
 		errorf(l, b, f.Image, p+".image", "an image must not be empty: leave it out to run the service's image")
 	}
-	for _, k := range slices.Sorted(maps.Keys(f.Environment)) {
-		v := f.Environment[k]
-		kp := p + ".environment." + k
-		if len(content.IsCIdentifier(k)) > 0 {
-			errorf(l, b, v, kp, "%q is not a valid environment variable name", k)
-		}
-		if _, ok := pod.fields[k]; ok {
-			errorf(l, b, v, kp, "%q is set from the pod's fields: it cannot also be set here", k)
-		}
-		for _, msg := range tokenProblems(v.V, l.id.Name) {
-			errorf(l, b, v, kp, "%s", msg)
-		}
-		if out.Environment == nil {
-			out.Environment = map[string]string{}
-		}
-		out.Environment[k] = v.V
-	}
+	out.Environment = l.containerEnvironment(b, p, f.Environment, pod)
 	if !sidecar {
 		if len(f.Ports) > 0 {
 			errorf(l, b, f.Ports[0].Container, p+".ports", "an init container runs to completion: it has no ports")
@@ -432,6 +417,34 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podName
 // containerPorts checks a sidecar's ports against every port already in
 // the pod: two containers of one pod cannot listen on one port, and the
 // Service publishes them all under their names.
+// containerEnvironment checks an init or sidecar container's environment.
+func (l *loader) containerEnvironment(
+	b spec.Block,
+	p string,
+	in map[string]at[string],
+	pod *podNames,
+) map[string]string {
+	var env map[string]string
+	for _, k := range slices.Sorted(maps.Keys(in)) {
+		v := in[k]
+		kp := p + ".environment." + k
+		if len(content.IsCIdentifier(k)) > 0 {
+			errorf(l, b, v, kp, "%q is not a valid environment variable name", k)
+		}
+		if _, ok := pod.fields[k]; ok {
+			errorf(l, b, v, kp, "%q is set from the pod's fields: it cannot also be set here", k)
+		}
+		for _, msg := range tokenProblems(v.V, l.id.Name) {
+			errorf(l, b, v, kp, "%s", msg)
+		}
+		if env == nil {
+			env = map[string]string{}
+		}
+		env[k] = v.V
+	}
+	return env
+}
+
 func (l *loader) containerPorts(b spec.Block, p string, in []filePort, pod *podNames) []spec.Port {
 	out := make([]spec.Port, 0, len(in))
 	for i, f := range in {

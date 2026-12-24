@@ -63,6 +63,7 @@ type fileContainer struct {
 	Command     []string              `yaml:"command"`
 	Name        at[string]            `yaml:"name"`
 	Image       at[string]            `yaml:"image"`
+	Inherit     at[bool]              `yaml:"inheritEnvironment"`
 }
 
 type filePort struct {
