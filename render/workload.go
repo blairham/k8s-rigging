@@ -105,15 +105,15 @@ func (s *svcRender) meta(name string) metav1.ObjectMeta {
 func (s *svcRender) container() corev1.Container {
 	m := s.svc.Model
 	c := corev1.Container{
-		Name:            s.svc.Name,
-		Image:           s.r.image(s.svc),
-		ImagePullPolicy: corev1.PullIfNotPresent,
-		Command:         slices.Clone(m.Entrypoint),
-		Args:            slices.Clone(m.Command),
+		Name:    s.svc.Name,
+		Image:   s.r.image(s.svc),
+		Command: slices.Clone(m.Entrypoint),
+		Args:    slices.Clone(m.Command),
 	}
 	if c.Image == "" {
 		s.r.errorf(s.path+".build", "no image was built for the service")
 	}
+	c.ImagePullPolicy = s.r.pullPolicy(c.Image)
 	for _, k := range slices.Sorted(maps.Keys(s.svc.Environment)) {
 		c.Env = append(c.Env, corev1.EnvVar{Name: k, Value: s.svc.Environment[k]})
 	}
@@ -134,22 +134,31 @@ func (s *svcRender) container() corev1.Container {
 	return c
 }
 
+// pullPolicy is how a container gets ref: never pulled when the caller
+// loaded it onto the nodes, otherwise pulled when the node lacks it.
+func (r *renderer) pullPolicy(ref string) corev1.PullPolicy {
+	if slices.Contains(r.in.Loaded, ref) {
+		return corev1.PullNever
+	}
+	return corev1.PullIfNotPresent
+}
+
 // extraContainer renders an init or sidecar container beside main: it runs
 // main's image unless it names its own, starts from main's environment with
 // its own values set over it, and mounts what main mounts. Its ports,
 // readiness and resources are its own, never main's.
 func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, field string) corev1.Container {
 	c := corev1.Container{
-		Name:            x.Name,
-		Image:           main.Image,
-		ImagePullPolicy: corev1.PullIfNotPresent,
-		Command:         slices.Clone(x.Entrypoint),
-		Args:            slices.Clone(x.Command),
-		VolumeMounts:    slices.Clone(main.VolumeMounts),
+		Name:         x.Name,
+		Image:        main.Image,
+		Command:      slices.Clone(x.Entrypoint),
+		Args:         slices.Clone(x.Command),
+		VolumeMounts: slices.Clone(main.VolumeMounts),
 	}
 	if x.Image != "" {
 		c.Image = x.Image
 	}
+	c.ImagePullPolicy = s.r.pullPolicy(c.Image)
 	for i := range main.Env {
 		if _, over := x.Environment[main.Env[i].Name]; !over {
 			c.Env = append(c.Env, *main.Env[i].DeepCopy())

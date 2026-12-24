@@ -20,9 +20,11 @@ import (
 	"time"
 
 	spec "github.com/blairham/stack-spec/stack"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/blairham/k8s-rigging/capability"
 	"github.com/blairham/k8s-rigging/identity"
@@ -445,6 +447,61 @@ func TestBadContributions(t *testing.T) {
 		if len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), tt.want) {
 			t.Errorf("%+v: got %q, want %q", tt.c, got, tt.want)
 		}
+	}
+}
+
+func TestLoadedImagesAreNeverPulled(t *testing.T) {
+	const built = "example.dev/web:3f2a"
+	m := &spec.Stack{Services: map[string]spec.Service{"web": {Build: &spec.Build{Context: "."}}}}
+	s, err := stack.FromModel(m, identity.Identity{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := stack.Resolve(s, stack.ResolveInput{Env: identity.Env{Name: "demo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := sp.Services["web"]
+	web.Init = []stack.Container{{Name: "migrate"}}
+	web.Sidecars = []stack.Container{{Name: "proxy", Image: "example.dev/proxy:1"}}
+	sp.Services["web"] = web
+	for _, tc := range []struct {
+		want   map[string]corev1.PullPolicy
+		name   string
+		loaded []string
+	}{
+		{
+			name: "pushed",
+			want: map[string]corev1.PullPolicy{"web": corev1.PullIfNotPresent, "migrate": corev1.PullIfNotPresent, "proxy": corev1.PullIfNotPresent},
+		},
+		{
+			name:   "loaded",
+			loaded: []string{built},
+			want:   map[string]corev1.PullPolicy{"web": corev1.PullNever, "migrate": corev1.PullNever, "proxy": corev1.PullIfNotPresent},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := render.Render(sp, render.Inputs{Images: map[string]string{"web": built}, Loaded: tc.loaded})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]corev1.PullPolicy{}
+			for _, u := range p.Units(identity.ScopeWorkload) {
+				for _, o := range u.Objects() {
+					var d appsv1.Deployment
+					if err := runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &d); err != nil {
+						t.Fatal(err)
+					}
+					pod := d.Spec.Template.Spec
+					for _, c := range append(pod.InitContainers, pod.Containers...) {
+						got[c.Name] = c.ImagePullPolicy
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

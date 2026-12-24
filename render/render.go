@@ -70,6 +70,12 @@ type Inputs struct {
 	// Images gives the reference to run for each service that is built, by
 	// service name. A service with only an image runs that image.
 	Images map[string]string
+	// Loaded are image references the caller loaded onto the cluster's
+	// nodes rather than pushing them to a registry. A container running one
+	// never pulls it, so a missing image fails at once instead of pulling
+	// something else published under the same name. Every other image is
+	// pulled when the node does not have it.
+	Loaded []string
 	// ClusterID is stamped into the plan, so it is never applied to another
 	// cluster.
 	ClusterID string
