@@ -96,8 +96,7 @@ command and option is in [docs/cli.md](docs/cli.md).
 | `secret` | plans every Secret an environment needs: generated values, a CA and the TLS certificates it signs, values from the caller, and checks for Secrets made elsewhere. Values are never printed, only fingerprints |
 | `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
 | `apply` | applies a plan with server-side apply as one ApplySet per scope, waits for each level to be ready, prunes what dropped out, and tears an environment down from its labels. It never touches an object it did not create unless told to adopt it |
-| `cluster` | turns a stack-spec engine session into clients, and reads the cluster's capabilities and stable ID |
-| `cluster/existing` | the provider for a cluster that already exists: one context of a kubeconfig, handed on narrowed to that context |
+| `cluster` | turns a stack-spec engine session into clients, and reads the cluster's capabilities and stable ID. `FromProvider` adapts a session from [cluster-providers](https://github.com/blairham/cluster-providers), whose `existing` provider the CLI uses |
 | `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
 | `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
 | `command` | the CLI, on the packages above alone: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe` |

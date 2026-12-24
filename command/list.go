@@ -63,6 +63,7 @@ func (c *ListCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	envs, err := t.engine.List(c.ctx, t.session, inspect.Options{})
 	rows := make([]listRow, 0, len(envs))
 	for _, e := range envs {

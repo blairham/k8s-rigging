@@ -56,6 +56,7 @@ func (c *StatusCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	st, err := t.engine.Status(c.ctx, t.session, ref)
 	if err != nil {
 		return c.fail(err)

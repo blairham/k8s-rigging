@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/blairham/k8s-rigging/cluster"
-	"github.com/blairham/k8s-rigging/cluster/existing"
 	"github.com/blairham/k8s-rigging/internal/kubetest"
 )
 
@@ -52,10 +51,7 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBECONFIG", kcPath)
-	sess, err := existing.New(t.Context(), kc, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess := cluster.FromProvider(kubetest.Session(t, kc))
 	c, err := cluster.Connect(t.Context(), sess)
 	if err != nil {
 		t.Fatal(err)

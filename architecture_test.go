@@ -46,9 +46,8 @@ func importGraph() map[string][]string {
 		"apply":             {"identity", "render"},
 		"internal/kubetest": {},
 		"cluster":           {"capability"},
-		"cluster/existing":  {"cluster"},
 		"inspect":           {"identity", "apply"},
-		"command":           {".", "cluster/existing", "identity", "inspect", "render"},
+		"command":           {".", "cluster", "identity", "inspect", "render"},
 		"cmd/k8s-rigging":   {"command"},
 	}
 }

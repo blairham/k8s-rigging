@@ -57,6 +57,7 @@ func (c *UpCommand) Run(args []string) int {
 	if err != nil {
 		return c.fail(err)
 	}
+	defer c.release(t)
 	env, err := t.engine.Up(c.ctx, s, t.session, ref, engine.UpOptions{Events: c.events()})
 	if err != nil {
 		return c.fail(err)

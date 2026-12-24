@@ -14,6 +14,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	clusters "github.com/blairham/cluster-providers/cluster"
+	"github.com/blairham/cluster-providers/existing"
 	"github.com/blairham/stack-spec/backends"
 	"github.com/blairham/stack-spec/engine"
 	spec "github.com/blairham/stack-spec/stack"
@@ -21,7 +23,7 @@ import (
 	flags "github.com/jessevdk/go-flags"
 
 	rigging "github.com/blairham/k8s-rigging"
-	"github.com/blairham/k8s-rigging/cluster/existing"
+	"github.com/blairham/k8s-rigging/cluster"
 )
 
 // Meta is embedded in every command: the UI, the raw streams, the context
@@ -106,14 +108,26 @@ func helpText(s string) string {
 // registry is every cluster provider and engine this build ships.
 func registry() *backends.Registry {
 	reg := backends.NewRegistry()
-	if err := reg.AddProvider(existing.Entry()); err != nil {
-		panic(err) // two fixed, distinct names
+	if err := providers().AddTo(reg); err != nil {
+		panic(err) // fixed, distinct names
 	}
 	if err := reg.AddEngine(rigging.Entry()); err != nil {
 		panic(err)
 	}
 	return reg
 }
+
+// providers is every cluster provider this build ships.
+func providers() *clusters.Registry {
+	reg := clusters.NewRegistry()
+	if err := reg.Register(existing.Driver()); err != nil {
+		panic(err) // one fixed name
+	}
+	return reg
+}
+
+// owner marks what this build's providers create.
+const owner = "k8s-rigging"
 
 // Parse reads the general and backend options and the command's own into
 // opts (nil when it has none). It returns the positional arguments, and
@@ -281,7 +295,7 @@ func explainDefault(err error) error {
 // target is a resolved backend, opened.
 type target struct {
 	resolved *backends.Resolved
-	session  engine.Session
+	session  *cluster.Session
 	engine   *rigging.Engine
 }
 
@@ -302,20 +316,34 @@ func (m *Meta) open() (*target, error) {
 	return &target{resolved: res, session: sess, engine: eng}, nil
 }
 
-func (m *Meta) session(res *backends.Resolved) (engine.Session, error) {
-	switch res.Provider.Value {
-	case existing.Name:
-		opts, _ := res.ProviderOptions.Value.(*existing.Options) //nolint:errcheck // nil is handled below
+func (m *Meta) session(res *backends.Resolved) (*cluster.Session, error) {
+	name, options := res.Provider.Value, res.ProviderOptions.Value
+	if name == existing.Name() {
+		opts, _ := options.(*existing.Options) //nolint:errcheck // nil is handled below
 		if opts == nil {
 			opts = &existing.Options{}
 		}
 		if opts.Kubeconfig == "" {
 			opts.Kubeconfig = defaultKubeconfig()
 		}
-		return existing.Open(m.ctx, opts)
-	default:
-		return nil, fmt.Errorf("cluster provider %q is not supported by this build", res.Provider.Value)
+		// The provider takes only an absolute path: the library never reads
+		// the working directory, so the command resolves it.
+		abs, err := filepath.Abs(opts.Kubeconfig)
+		if err != nil {
+			return nil, err
+		}
+		opts.Kubeconfig = abs
+		options = opts
 	}
+	p, err := providers().Open(m.ctx, name, options, clusters.Settings{Owner: owner})
+	if err != nil {
+		return nil, err
+	}
+	s, err := p.Open(m.ctx, clusters.Ref{})
+	if err != nil {
+		return nil, err
+	}
+	return cluster.FromProvider(s), nil
 }
 
 // defaultKubeconfig is kubectl's choice: the first file in $KUBECONFIG,
@@ -394,4 +422,12 @@ func (m *Meta) table(header string, rows []string) int {
 		}
 	}
 	return m.fail(tw.Flush())
+}
+
+// release closes the target's session. A failure to close changes nothing
+// the command did, so it is a warning.
+func (m *Meta) release(t *target) {
+	if err := t.session.Close(); err != nil {
+		m.UI.Warn("Warning: closing the cluster session: " + err.Error())
+	}
 }
