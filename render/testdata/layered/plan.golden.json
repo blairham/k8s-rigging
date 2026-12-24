@@ -68,6 +68,7 @@
           "kind": "ServiceAccount",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
@@ -84,6 +85,7 @@
           "kind": "Role",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
@@ -141,6 +143,7 @@
           "kind": "RoleBinding",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
@@ -169,6 +172,7 @@
           "kind": "Service",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
@@ -200,6 +204,7 @@
           "kind": "StatefulSet",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "db",
               "rigging.io/environment": "demo",
@@ -229,6 +234,7 @@
                   "rigging.io/content-hash": "4332bf33d1580f77"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "db",
                   "rigging.io/environment": "demo",
@@ -260,7 +266,15 @@
                         "protocol": "TCP"
                       }
                     ],
-                    "resources": {},
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
                     "volumeMounts": [
                       {
                         "mountPath": "/var/lib/postgresql/data",
@@ -270,6 +284,11 @@
                   }
                 ],
                 "enableServiceLinks": false,
+                "securityContext": {
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
                 "serviceAccount": "db",
                 "serviceAccountName": "db"
               }
@@ -279,6 +298,7 @@
               {
                 "metadata": {
                   "labels": {
+                    "app.kubernetes.io/instance": "demo",
                     "app.kubernetes.io/managed-by": "rigging",
                     "app.kubernetes.io/name": "db",
                     "rigging.io/environment": "demo",
@@ -318,6 +338,7 @@
           "kind": "Service",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -347,6 +368,7 @@
           "kind": "Deployment",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -371,6 +393,7 @@
                   "rigging.io/content-hash": "e3b0c44298fc1c14"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "web",
                   "rigging.io/environment": "demo",
@@ -379,6 +402,7 @@
                 }
               },
               "spec": {
+                "automountServiceAccountToken": false,
                 "containers": [
                   {
                     "image": "example.dev/shop/web:1",
@@ -390,10 +414,51 @@
                         "protocol": "TCP"
                       }
                     ],
-                    "resources": {}
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
+                      }
+                    ]
                   }
                 ],
-                "enableServiceLinks": false
+                "enableServiceLinks": false,
+                "securityContext": {
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
+                "volumes": [
+                  {
+                    "name": "serviceaccount-namespace",
+                    "projected": {
+                      "sources": [
+                        {
+                          "downwardAPI": {
+                            "items": [
+                              {
+                                "fieldRef": {
+                                  "fieldPath": "metadata.namespace"
+                                },
+                                "path": "namespace"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -403,6 +468,7 @@
           "kind": "Ingress",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "web",
               "rigging.io/environment": "demo",
@@ -476,6 +542,7 @@
           "kind": "Job",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "migrate",
               "rigging.io/environment": "demo",
@@ -495,6 +562,7 @@
                   "rigging.io/content-hash": "4332bf33d1580f77"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "migrate",
                   "rigging.io/environment": "demo",
@@ -503,6 +571,7 @@
                 }
               },
               "spec": {
+                "automountServiceAccountToken": false,
                 "containers": [
                   {
                     "env": [
@@ -519,11 +588,52 @@
                     "image": "example.dev/shop/migrate:1",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "migrate",
-                    "resources": {}
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
+                      }
+                    ]
                   }
                 ],
                 "enableServiceLinks": false,
-                "restartPolicy": "Never"
+                "restartPolicy": "Never",
+                "securityContext": {
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
+                "volumes": [
+                  {
+                    "name": "serviceaccount-namespace",
+                    "projected": {
+                      "sources": [
+                        {
+                          "downwardAPI": {
+                            "items": [
+                              {
+                                "fieldRef": {
+                                  "fieldPath": "metadata.namespace"
+                                },
+                                "path": "namespace"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             },
             "ttlSecondsAfterFinished": 3600
@@ -544,6 +654,7 @@
           "kind": "Service",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
@@ -573,6 +684,7 @@
           "kind": "Deployment",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
@@ -598,6 +710,7 @@
                   "rigging.io/content-hash": "6a0f6e2880090832"
                 },
                 "labels": {
+                  "app.kubernetes.io/instance": "demo",
                   "app.kubernetes.io/managed-by": "rigging",
                   "app.kubernetes.io/name": "api",
                   "rigging.io/environment": "demo",
@@ -607,6 +720,7 @@
                 }
               },
               "spec": {
+                "automountServiceAccountToken": false,
                 "containers": [
                   {
                     "env": [
@@ -656,7 +770,22 @@
                         "protocol": "TCP"
                       }
                     ],
-                    "resources": {}
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
+                      }
+                    ]
                   },
                   {
                     "command": [
@@ -706,7 +835,22 @@
                     "image": "registry.example.dev/shop/api:0123abcd",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "metrics",
-                    "resources": {}
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
+                      }
+                    ]
                   }
                 ],
                 "enableServiceLinks": false,
@@ -758,12 +902,53 @@
                     "image": "example.dev/tools/wait:1",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "wait-for-db",
-                    "resources": {}
+                    "resources": {
+                      "requests": {
+                        "cpu": "10m",
+                        "memory": "32Mi"
+                      }
+                    },
+                    "securityContext": {
+                      "allowPrivilegeEscalation": false
+                    },
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                        "name": "serviceaccount-namespace",
+                        "readOnly": true
+                      }
+                    ]
                   }
                 ],
                 "nodeSelector": {
                   "pool": "general"
-                }
+                },
+                "securityContext": {
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                },
+                "volumes": [
+                  {
+                    "name": "serviceaccount-namespace",
+                    "projected": {
+                      "sources": [
+                        {
+                          "downwardAPI": {
+                            "items": [
+                              {
+                                "fieldRef": {
+                                  "fieldPath": "metadata.namespace"
+                                },
+                                "path": "namespace"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             }
           }
@@ -773,6 +958,7 @@
           "kind": "Ingress",
           "metadata": {
             "labels": {
+              "app.kubernetes.io/instance": "demo",
               "app.kubernetes.io/managed-by": "rigging",
               "app.kubernetes.io/name": "api",
               "rigging.io/environment": "demo",
