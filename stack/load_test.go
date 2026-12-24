@@ -293,6 +293,18 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "pod fields",
+			doc: "services:\n  web:\n    image: w\n    environment: {A: a}\n    kubernetes:\n" +
+				"      podFields: {A: metadata.name, b-c: metadata.name, POD: spec.containers, ID: metadata.uid}\n" +
+				"      sidecars:\n        - {name: proxy, environment: {ID: x}}\n",
+			want: []string{
+				`6:22: services.web.kubernetes.podFields.A: "A" is set in the service's environment too: set it in one place`,
+				`6:42: services.web.kubernetes.podFields.b-c: "b-c" is not a valid environment variable name`,
+				`6:62: services.web.kubernetes.podFields.POD: "spec.containers" is not a pod field: use one of metadata.name, metadata.namespace, metadata.uid, spec.nodeName, spec.serviceAccountName, status.podIP, status.hostIP`,
+				`8:43: services.web.kubernetes.sidecars[0].environment.ID: "ID" is set from the pod's fields: it cannot also be set here`,
+			},
+		},
+		{
 			name: "storage",
 			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +

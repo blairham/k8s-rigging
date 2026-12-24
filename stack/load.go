@@ -314,6 +314,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	for i, e := range f.Expose {
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
+	out.PodFields = l.podFields(b, p+".podFields", svc, f.PodFields)
 	fc := &fileCheck{l: l, b: b, svcPath: p + ".files", svc: svc}
 	out.Files = fc.list(p+".files", f.Files)
 	pod := &podNames{
@@ -321,6 +322,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		containers: map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true},
 		ports:      slices.Clone(svc.Ports),
 		service:    svc.Ports,
+		fields:     out.PodFields,
 	}
 	for i, c := range f.Init {
 		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, pod, false))
@@ -343,6 +345,7 @@ type podNames struct {
 	files      *fileCheck
 	ports      []spec.Port // every port in the pod, the service's first
 	service    []spec.Port // the service's own ports
+	fields     map[string]PodField
 }
 
 // container checks an init or sidecar container. Only a sidecar may have
@@ -373,6 +376,9 @@ func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podName
 		kp := p + ".environment." + k
 		if len(content.IsCIdentifier(k)) > 0 {
 			errorf(l, b, v, kp, "%q is not a valid environment variable name", k)
+		}
+		if _, ok := pod.fields[k]; ok {
+			errorf(l, b, v, kp, "%q is set from the pod's fields: it cannot also be set here", k)
 		}
 		for _, msg := range tokenProblems(v.V, l.id.Name) {
 			errorf(l, b, v, kp, "%s", msg)
@@ -599,6 +605,37 @@ func FileKey(p string) string {
 
 // metadata checks pod label or annotation keys and values, and refuses keys
 // the identity reserves.
+func (l *loader) podFields(b spec.Block, p string, svc spec.Service, in map[string]at[string]) map[string]PodField {
+	if len(in) == 0 {
+		return nil
+	}
+	out := map[string]PodField{}
+	for _, k := range slices.Sorted(maps.Keys(in)) {
+		v := in[k]
+		kp := p + "." + k
+		if len(content.IsCIdentifier(k)) > 0 {
+			errorf(l, b, v, kp, "%q is not a valid environment variable name", k)
+		}
+		if _, ok := svc.Environment[k]; ok {
+			errorf(l, b, v, kp, "%q is set in the service's environment too: set it in one place", k)
+		}
+		if _, ok := svc.Secrets[k]; ok {
+			errorf(l, b, v, kp, "%q is a secret of the service too: set it in one place", k)
+		}
+		f := PodField(v.V)
+		if !slices.Contains(PodFieldNames(), f) {
+			names := make([]string, 0, len(PodFieldNames()))
+			for _, n := range PodFieldNames() {
+				names = append(names, string(n))
+			}
+			errorf(l, b, v, kp, "%q is not a pod field: use one of %s", v.V, strings.Join(names, ", "))
+			continue
+		}
+		out[k] = f
+	}
+	return out
+}
+
 func (l *loader) metadata(b spec.Block, p string, in map[string]at[string], label bool) map[string]string {
 	if len(in) == 0 {
 		return nil

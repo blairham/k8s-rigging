@@ -502,6 +502,28 @@
               "spec": {
                 "containers": [
                   {
+                    "env": [
+                      {
+                        "name": "POD_IP",
+                        "valueFrom": {
+                          "fieldRef": {
+                            "fieldPath": "status.podIP"
+                          }
+                        }
+                      },
+                      {
+                        "name": "POD_NAME",
+                        "valueFrom": {
+                          "fieldRef": {
+                            "fieldPath": "metadata.name"
+                          }
+                        }
+                      },
+                      {
+                        "name": "WORKER_ID",
+                        "value": "$(POD_NAME).worker"
+                      }
+                    ],
                     "image": "example.dev/blog/worker:2",
                     "imagePullPolicy": "IfNotPresent",
                     "name": "worker",

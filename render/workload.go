@@ -121,6 +121,7 @@ func (s *svcRender) container() corev1.Container {
 	}
 	s.secretRefs(&c)
 	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	c.Env = append(s.podFieldEnv(), c.Env...)
 	for _, p := range s.svc.Ports {
 		c.Ports = append(c.Ports, corev1.ContainerPort{
 			Name:          p.Port.Name,
@@ -148,6 +149,20 @@ func (r *renderer) pullPolicy(ref string) corev1.PullPolicy {
 // extraContainer renders an init or sidecar container beside main: it runs
 // main's image unless it names its own, starts from main's environment with
 // its own values set over it, and mounts what main mounts. Its ports,
+// podFieldEnv is the pod's fields as environment variables, sorted by name.
+// They lead a container's environment, because Kubernetes expands $(NAME)
+// only to a variable defined before the one that refers to it.
+func (s *svcRender) podFieldEnv() []corev1.EnvVar {
+	fields := s.svc.Settings.PodFields
+	env := make([]corev1.EnvVar, 0, len(fields))
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		env = append(env, corev1.EnvVar{Name: k, ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{FieldPath: string(fields[k])},
+		}})
+	}
+	return env
+}
+
 // readiness and resources are its own, never main's.
 func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, field string) corev1.Container {
 	c := corev1.Container{
@@ -162,7 +177,8 @@ func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, fie
 	}
 	c.ImagePullPolicy = s.r.pullPolicy(c.Image)
 	for i := range main.Env {
-		if _, over := x.Environment[main.Env[i].Name]; !over {
+		_, field := s.svc.Settings.PodFields[main.Env[i].Name]
+		if _, over := x.Environment[main.Env[i].Name]; !over && !field {
 			c.Env = append(c.Env, *main.Env[i].DeepCopy())
 		}
 	}
@@ -170,6 +186,7 @@ func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, fie
 		c.Env = append(c.Env, corev1.EnvVar{Name: k, Value: v})
 	}
 	slices.SortFunc(c.Env, func(a, b corev1.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	c.Env = append(s.podFieldEnv(), c.Env...)
 	for _, p := range x.Ports {
 		c.Ports = append(c.Ports, corev1.ContainerPort{
 			Name: p.Name, ContainerPort: int32(p.Container), Protocol: protocol(p), //nolint:gosec // a validated port

@@ -52,5 +52,10 @@ services:
       web: {condition: ready}
     readiness:
       exec: [/bin/check]
+    environment:
+      WORKER_ID: $(POD_NAME).worker
     kubernetes:
       strategy: Recreate
+      podFields:
+        POD_NAME: metadata.name
+        POD_IP: status.podIP

@@ -43,6 +43,7 @@ type fileService struct {
 	NodeGroup      at[string]            `yaml:"nodeGroup"`
 	Strategy       at[string]            `yaml:"strategy"`
 	FSGroup        at[int64]             `yaml:"fsGroup"`
+	PodFields      map[string]at[string] `yaml:"podFields"`
 	Files          []fileFile            `yaml:"files"`
 	Init           []fileContainer       `yaml:"init"`
 	Sidecars       []fileContainer       `yaml:"sidecars"`

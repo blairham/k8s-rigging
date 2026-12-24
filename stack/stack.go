@@ -111,6 +111,11 @@ type Service struct {
 	// given ownership of its volumes, so an image that runs as a non-root
 	// user can write its storage. Nil means none.
 	FSGroup *int64
+	// PodFields sets environment variables from the pod's own fields, such
+	// as POD_NAME from metadata.name, in every container of the pod. They
+	// come before the rest of the environment, so a value can refer to one
+	// as $(POD_NAME).
+	PodFields map[string]PodField
 	// Expose routes HTTP from outside the cluster to the service.
 	Expose []Expose
 	// Files are written into the service's containers, in the order the
@@ -242,4 +247,24 @@ func (s SecretSource) Keys() []string {
 		return []string{"ca.crt", "tls.crt", "tls.key"}
 	}
 	return []string{"value"}
+}
+
+// PodField is a field of a running pod that an environment variable can
+// carry.
+type PodField string
+
+// The pod fields an environment variable can carry.
+const (
+	PodName           PodField = "metadata.name"
+	PodNamespace      PodField = "metadata.namespace"
+	PodUID            PodField = "metadata.uid"
+	PodNodeName       PodField = "spec.nodeName"
+	PodServiceAccount PodField = "spec.serviceAccountName"
+	PodIP             PodField = "status.podIP"
+	PodHostIP         PodField = "status.hostIP"
+)
+
+// PodFieldNames lists every field a PodFields entry may name.
+func PodFieldNames() []PodField {
+	return []PodField{PodName, PodNamespace, PodUID, PodNodeName, PodServiceAccount, PodIP, PodHostIP}
 }
