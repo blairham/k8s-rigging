@@ -314,6 +314,12 @@ func TestProblems(t *testing.T) {
 			},
 		},
 		{
+			name: "shared claim",
+			doc:  "services:\n  web:\n    image: w\n    replicas: 3\n    volumes: [{type: volume, source: data, target: /d}]\n",
+			want: []string{"services.web.replicas: 3 replicas would share one ReadWriteOnce volume: " +
+				"use kubernetes.kind: StatefulSet, which gives each replica its own"},
+		},
+		{
 			name: "ephemeral storage",
 			doc: "services:\n  web:\n    image: w\n    kubernetes: {ephemeralStorage: {request: 2Gi, limit: 1Gi}}\n" +
 				"  api:\n    image: a\n    kubernetes: {ephemeralStorage: {limit: lots}}\n",

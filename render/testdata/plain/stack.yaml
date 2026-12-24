@@ -3,7 +3,7 @@ name: blog
 services:
   web:
     image: example.dev/blog/web:2
-    replicas: 2
+    replicas: 1
     entrypoint: [/bin/web]
     command: [--listen, ":8080"]
     ports:
@@ -54,7 +54,7 @@ services:
           image: example.dev/blog/shipper:1
           inheritEnvironment: false
           environment: {SHIP_TO: logs.example.dev}
-        - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8080}]}
+        - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8443}]}
   worker:
     image: example.dev/blog/worker:2
     volumes:

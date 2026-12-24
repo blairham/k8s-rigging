@@ -183,6 +183,18 @@ func (l *loader) stack() {
 				out = l.service(b, prefix+".kubernetes", svc, f)
 			}
 		}
+		if out.Kind == Deployment && svc.Replicas != nil && *svc.Replicas > 1 && slices.ContainsFunc(
+			svc.Volumes,
+			func(v spec.Volume) bool { return v.Type == spec.VolumeNamed && v.Source != "" },
+		) {
+			// A Deployment's pods share one ReadWriteOnce claim, so a second
+			// replica scheduled on another node never starts.
+			l.problems = append(l.problems, spec.Problem{
+				Path: prefix + ".replicas",
+				Message: fmt.Sprintf("%d replicas would share one ReadWriteOnce volume: "+
+					"use kubernetes.kind: StatefulSet, which gives each replica its own", *svc.Replicas),
+			})
+		}
 		l.out.Services[name] = out
 	}
 	l.crossService()
