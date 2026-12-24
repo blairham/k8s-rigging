@@ -707,7 +707,10 @@ func (l *loader) storage(b spec.Block, p string, svc spec.Service, f *fileStorag
 	if f == nil {
 		return nil
 	}
-	if !slices.ContainsFunc(svc.Volumes, func(v spec.Volume) bool { return v.Type == spec.VolumeNamed }) {
+	if !slices.ContainsFunc(
+		svc.Volumes,
+		func(v spec.Volume) bool { return v.Type == spec.VolumeNamed && v.Source != "" },
+	) {
 		errorf(l, b, f.Size, p, "the service has no named volume to size")
 	}
 	out := &Storage{Class: f.Class.V}

@@ -583,10 +583,33 @@
                         ]
                       }
                     },
-                    "resources": {}
+                    "resources": {},
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/var/cache/worker",
+                        "name": "scratch-0"
+                      },
+                      {
+                        "mountPath": "/run/worker",
+                        "name": "tmp-1"
+                      }
+                    ]
                   }
                 ],
-                "enableServiceLinks": false
+                "enableServiceLinks": false,
+                "volumes": [
+                  {
+                    "emptyDir": {},
+                    "name": "scratch-0"
+                  },
+                  {
+                    "emptyDir": {
+                      "medium": "Memory",
+                      "sizeLimit": "32Mi"
+                    },
+                    "name": "tmp-1"
+                  }
+                ]
               }
             }
           }
