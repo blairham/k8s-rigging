@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0](https://github.com/blairham/k8s-rigging/compare/v0.0.1...v0.1.0) (2026-12-24)
+
+
+### Added
+
+* **render:** let a Deployment service choose its rollout strategy ([#21](https://github.com/blairham/k8s-rigging/issues/21)) ([56ae700](https://github.com/blairham/k8s-rigging/commit/56ae700c621c9504605ff3ddb3804e8b5bdc8030))
+* **render:** let a Job be cleaned up after it finishes ([#22](https://github.com/blairham/k8s-rigging/issues/22)) ([65c6dfd](https://github.com/blairham/k8s-rigging/commit/65c6dfd8c27e35d6664831c50a3dbffc1c013b98))
+* **render:** let a service's pod own its volumes through a group ([#23](https://github.com/blairham/k8s-rigging/issues/23)) ([94f5807](https://github.com/blairham/k8s-rigging/commit/94f580714cfa14a31534c11ea6f9ba2e2daefd0a))
+* **render:** run init and sidecar containers in a service's pod ([#25](https://github.com/blairham/k8s-rigging/issues/25)) ([6baa48a](https://github.com/blairham/k8s-rigging/commit/6baa48abdecf232ebd0e01e983ccb60cf781665b))
+* **render:** write files into a service's containers from the stack ([#24](https://github.com/blairham/k8s-rigging/issues/24)) ([1496010](https://github.com/blairham/k8s-rigging/commit/1496010b69183d286b44ac3b3ea5320306a24610))
+
 ## [0.0.1](https://github.com/blairham/k8s-rigging/compare/v0.0.0...v0.0.1) (2026-12-23)
 
 
