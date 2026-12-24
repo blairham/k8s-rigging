@@ -72,6 +72,11 @@ type ResolvedService struct {
 	Ports []ResolvedPort
 	// Expose are the service's routes, hosts expanded.
 	Expose []Expose
+	// Init are the service's init containers, environment tokens expanded.
+	Init []Container
+	// Sidecars are the service's sidecar containers, environment tokens
+	// expanded.
+	Sidecars []Container
 	// Settings are its Kubernetes settings, as loaded.
 	Settings Service
 	// Model is the service as the model declares it.
@@ -162,6 +167,8 @@ func (r *resolver) service(name string, m spec.Service, k Service) ResolvedServi
 			out.Environment[key] = expandTokens(v, r.id.Name, r.values)
 		}
 	}
+	out.Init = r.containers(k.Init)
+	out.Sidecars = r.containers(k.Sidecars)
 	out.Ports = r.ports(name, m.Ports)
 	out.Expose = r.expose(p, k.Expose)
 	if k.NodeGroup != "" {
@@ -171,6 +178,27 @@ func (r *resolver) service(name string, m spec.Service, k Service) ResolvedServi
 		} else {
 			out.NodeGroup = &g
 		}
+	}
+	return out
+}
+
+// containers copies init or sidecar containers with their environment
+// tokens expanded, leaving the loaded settings as they were.
+func (r *resolver) containers(in []Container) []Container {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]Container, 0, len(in))
+	for _, c := range in {
+		c.Entrypoint, c.Command = slices.Clone(c.Entrypoint), slices.Clone(c.Command)
+		if c.Environment != nil {
+			env := make(map[string]string, len(c.Environment))
+			for k, v := range c.Environment {
+				env[k] = expandTokens(v, r.id.Name, r.values)
+			}
+			c.Environment = env
+		}
+		out = append(out, c)
 	}
 	return out
 }

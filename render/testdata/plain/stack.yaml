@@ -37,6 +37,8 @@ services:
             listen: ":8080"
             theme: plain
         - {path: /usr/local/bin/warm.sh, content: "#!/bin/sh\nexec /bin/web --warm\n", mode: 0755}
+      sidecars:
+        - {name: cache-warmer, image: example.dev/blog/warmer:2}
   worker:
     image: example.dev/blog/worker:2
     dependsOn:

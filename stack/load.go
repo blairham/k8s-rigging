@@ -315,6 +315,56 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		out.Expose = append(out.Expose, l.expose(b, fmt.Sprintf("%s.expose[%d]", p, i), svc, e))
 	}
 	out.Files = l.files(b, p+".files", svc, f.Files)
+	names := map[string]bool{strings.TrimSuffix(strings.TrimPrefix(p, "services."), ".kubernetes"): true}
+	for i, c := range f.Init {
+		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, names))
+	}
+	for i, c := range f.Sidecars {
+		out.Sidecars = append(out.Sidecars, l.container(b, fmt.Sprintf("%s.sidecars[%d]", p, i), c, names))
+	}
+	if out.Kind == Job && len(f.Sidecars) > 0 {
+		errorf(l, b, f.Sidecars[0].Name, p+".sidecars",
+			"a Job cannot have sidecars: a sidecar never exits, so the Job would never complete")
+	}
+	return out
+}
+
+// container checks an init or sidecar container. names holds the names
+// already used in the pod, starting with the service's own container.
+func (l *loader) container(b spec.Block, p string, f fileContainer, names map[string]bool) Container {
+	out := Container{
+		Name:       f.Name.V,
+		Image:      f.Image.V,
+		Entrypoint: f.Entrypoint,
+		Command:    f.Command,
+	}
+	switch {
+	case !f.Name.Set:
+		errorf(l, b, f.Name, p+".name", "a name is required")
+	case len(content.IsDNS1123Label(out.Name)) > 0:
+		errorf(l, b, f.Name, p+".name", "%q is not a valid container name", out.Name)
+	case names[out.Name]:
+		errorf(l, b, f.Name, p+".name", "the pod already has a container named %q", out.Name)
+	default:
+		names[out.Name] = true
+	}
+	if f.Image.Set && strings.TrimSpace(out.Image) == "" {
+		errorf(l, b, f.Image, p+".image", "an image must not be empty: leave it out to run the service's image")
+	}
+	for _, k := range slices.Sorted(maps.Keys(f.Environment)) {
+		v := f.Environment[k]
+		kp := p + ".environment." + k
+		if len(content.IsCIdentifier(k)) > 0 {
+			errorf(l, b, v, kp, "%q is not a valid environment variable name", k)
+		}
+		for _, msg := range tokenProblems(v.V, l.id.Name) {
+			errorf(l, b, v, kp, "%s", msg)
+		}
+		if out.Environment == nil {
+			out.Environment = map[string]string{}
+		}
+		out.Environment[k] = v.V
+	}
 	return out
 }
 

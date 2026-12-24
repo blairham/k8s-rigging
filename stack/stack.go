@@ -116,6 +116,29 @@ type Service struct {
 	// Files are written into the service's containers, in the order the
 	// stack lists them.
 	Files []File
+	// Init are containers run to completion, in order, before the
+	// service's own container starts.
+	Init []Container
+	// Sidecars are containers that run beside the service's own container
+	// in the same pod, sharing its network and volumes.
+	Sidecars []Container
+}
+
+// Container is an init or sidecar container of a service's pod. It shares
+// the service's volumes and mounts, and starts from the service's
+// environment.
+type Container struct {
+	// Environment holds values set over the service's environment: a key
+	// the service also sets takes this value instead.
+	Environment map[string]string
+	// Name is the container's name in the pod.
+	Name string
+	// Image is the image it runs. Empty means the service's image.
+	Image string
+	// Entrypoint replaces the image's entrypoint when set.
+	Entrypoint []string
+	// Command replaces the image's command when set.
+	Command []string
 }
 
 // File is a file written into a service's containers from content in the

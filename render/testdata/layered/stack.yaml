@@ -46,6 +46,16 @@ services:
       TLS_CERT: {ref: web-tls, key: tls.crt}
       UPSTREAM: {ref: shared-upstream}
     kubernetes:
+      init:
+        - name: wait-for-db
+          image: example.dev/tools/wait:1
+          command: [--host, db, --port, "5432"]
+      sidecars:
+        - name: metrics
+          entrypoint: [/bin/api-metrics]
+          environment:
+            LOG_LEVEL: info
+            METRICS_ENV: ${rigging:environment}
       nodeGroup: general
       podLabels: {team: storefront}
       podAnnotations: {example.dev/scrape: "true"}
