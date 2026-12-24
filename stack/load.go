@@ -373,10 +373,11 @@ type podNames struct {
 func (l *loader) container(b spec.Block, p string, f fileContainer, pod *podNames, sidecar bool) Container {
 	names := pod.containers
 	out := Container{
-		Name:       f.Name.V,
-		Image:      f.Image.V,
-		Entrypoint: f.Entrypoint,
-		Command:    f.Command,
+		Name:           f.Name.V,
+		Image:          f.Image.V,
+		Entrypoint:     f.Entrypoint,
+		Command:        f.Command,
+		OwnEnvironment: f.Inherit.Set && !f.Inherit.V,
 	}
 	switch {
 	case !f.Name.Set:

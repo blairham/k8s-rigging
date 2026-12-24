@@ -187,7 +187,7 @@ func (s *svcRender) extraContainer(x stack.Container, main corev1.Container, fie
 	c.ImagePullPolicy = s.r.pullPolicy(c.Image)
 	for i := range main.Env {
 		_, field := s.svc.Settings.PodFields[main.Env[i].Name]
-		if _, over := x.Environment[main.Env[i].Name]; !over && !field {
+		if _, over := x.Environment[main.Env[i].Name]; !over && !field && !x.OwnEnvironment {
 			c.Env = append(c.Env, *main.Env[i].DeepCopy())
 		}
 	}

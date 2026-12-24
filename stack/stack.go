@@ -148,6 +148,9 @@ type Container struct {
 	// Environment holds values set over the service's environment: a key
 	// the service also sets takes this value instead.
 	Environment map[string]string
+	// OwnEnvironment gives the container only its own Environment and the
+	// pod's fields, not the service's environment or secrets.
+	OwnEnvironment bool
 	// Name is the container's name in the pod.
 	Name string
 	// Image is the image it runs. Empty means the service's image.

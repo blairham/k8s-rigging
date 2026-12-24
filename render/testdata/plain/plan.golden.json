@@ -332,6 +332,47 @@
                   {
                     "env": [
                       {
+                        "name": "SHIP_TO",
+                        "value": "logs.example.dev"
+                      }
+                    ],
+                    "image": "example.dev/blog/shipper:1",
+                    "imagePullPolicy": "IfNotPresent",
+                    "name": "log-shipper",
+                    "resources": {},
+                    "volumeMounts": [
+                      {
+                        "mountPath": "/etc/blog/cert.pem",
+                        "name": "secret-cert-file",
+                        "readOnly": true,
+                        "subPath": "cert.pem"
+                      },
+                      {
+                        "mountPath": "/tmp",
+                        "name": "tmp-0"
+                      },
+                      {
+                        "mountPath": "/var/cache/blog",
+                        "name": "cache",
+                        "readOnly": true
+                      },
+                      {
+                        "mountPath": "/etc/blog/blog.yaml",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "etc_blog_blog.yaml"
+                      },
+                      {
+                        "mountPath": "/usr/local/bin/warm.sh",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "usr_local_bin_warm.sh"
+                      }
+                    ]
+                  },
+                  {
+                    "env": [
+                      {
                         "name": "API_KEY",
                         "valueFrom": {
                           "secretKeyRef": {
