@@ -43,6 +43,25 @@
         },
         {
           "apiVersion": "v1",
+          "data": {
+            "etc_blog_blog.yaml": "listen: \":8080\"\ntheme: plain\n",
+            "usr_local_bin_warm.sh": "#!/bin/sh\nexec /bin/web --warm\n"
+          },
+          "kind": "ConfigMap",
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "rigging",
+              "rigging.io/environment": "demo",
+              "rigging.io/level": "0",
+              "rigging.io/owner": "alice",
+              "rigging.io/service": "web"
+            },
+            "name": "web-files",
+            "namespace": "rigging-demo-alice"
+          }
+        },
+        {
+          "apiVersion": "v1",
           "kind": "Service",
           "metadata": {
             "labels": {
@@ -107,7 +126,7 @@
               "metadata": {
                 "annotations": {
                   "example.dev/owner": "blog-team",
-                  "rigging.io/content-hash": "9bd6baba7a47a7ba"
+                  "rigging.io/content-hash": "6857e1a73cedbc72"
                 },
                 "labels": {
                   "app.kubernetes.io/managed-by": "rigging",
@@ -198,6 +217,18 @@
                         "mountPath": "/var/cache/blog",
                         "name": "cache",
                         "readOnly": true
+                      },
+                      {
+                        "mountPath": "/etc/blog/blog.yaml",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "etc_blog_blog.yaml"
+                      },
+                      {
+                        "mountPath": "/usr/local/bin/warm.sh",
+                        "name": "files",
+                        "readOnly": true,
+                        "subPath": "usr_local_bin_warm.sh"
                       }
                     ]
                   }
@@ -246,6 +277,23 @@
                     "persistentVolumeClaim": {
                       "claimName": "web-cache"
                     }
+                  },
+                  {
+                    "configMap": {
+                      "items": [
+                        {
+                          "key": "etc_blog_blog.yaml",
+                          "path": "etc_blog_blog.yaml"
+                        },
+                        {
+                          "key": "usr_local_bin_warm.sh",
+                          "mode": 493,
+                          "path": "usr_local_bin_warm.sh"
+                        }
+                      ],
+                      "name": "web-files"
+                    },
+                    "name": "files"
                   }
                 ]
               }

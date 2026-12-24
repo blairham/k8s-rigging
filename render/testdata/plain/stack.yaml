@@ -31,6 +31,12 @@ services:
       podLabels: {tier: frontend}
       podAnnotations: {example.dev/owner: blog-team}
       fsGroup: 10001
+      files:
+        - path: /etc/blog/blog.yaml
+          content: |
+            listen: ":8080"
+            theme: plain
+        - {path: /usr/local/bin/warm.sh, content: "#!/bin/sh\nexec /bin/web --warm\n", mode: 0755}
   worker:
     image: example.dev/blog/worker:2
     dependsOn:

@@ -113,7 +113,23 @@ type Service struct {
 	FSGroup *int64
 	// Expose routes HTTP from outside the cluster to the service.
 	Expose []Expose
+	// Files are written into the service's containers, in the order the
+	// stack lists them.
+	Files []File
 }
+
+// File is a file written into a service's containers from content in the
+// stack: a configuration file the image reads from a fixed path. Its
+// content is taken as written; tokens are not expanded in it.
+type File struct {
+	Mode    *int32
+	Path    string
+	Content string
+}
+
+// MaxFilesSize is the most content one service's files may hold together:
+// they are carried in one ConfigMap, whose data the cluster caps at 1 MiB.
+const MaxFilesSize = 1000 * 1000
 
 // Storage sizes a service's named volumes.
 type Storage struct {

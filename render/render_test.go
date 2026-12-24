@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/cryptotest"
@@ -335,6 +336,47 @@ func TestPodRollsWithItsSecrets(t *testing.T) {
 			t.Errorf("%s rolled = %v, want %v (only api uses the env secret)", svc, rolled, wantRoll)
 		}
 	}
+}
+
+// TestPodRollsWithItsFiles: a file is mounted by subPath, which a running
+// pod never sees change, so a changed file must change the pod template.
+func TestPodRollsWithItsFiles(t *testing.T) {
+	f := fixtures()["plain"]
+	sp, secrets, p, err := build(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := sp.Services["web"]
+	web.Settings.Files = slices.Clone(web.Settings.Files)
+	web.Settings.Files[0].Content += "verbose: true\n"
+	sp.Services["web"] = web
+	q, err := render.Render(sp, render.Inputs{Secrets: secrets, ClusterID: "cluster-1234", Extensions: f.exts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := contentHashes(p), contentHashes(q)
+	if len(a) != 2 {
+		t.Fatalf("found content hashes for %v, want both workloads", a)
+	}
+	for svc := range a {
+		if rolled, want := a[svc] != b[svc], svc == "web"; rolled != want {
+			t.Errorf("%s rolled = %v, want %v (only web has files)", svc, rolled, want)
+		}
+	}
+}
+
+func contentHashes(p *render.Plan) map[string]string {
+	out := map[string]string{}
+	for _, u := range p.Units(identity.ScopeWorkload) {
+		for _, o := range u.Objects() {
+			if h, ok, _ := unstructured.NestedString(
+				o.Object, "spec", "template", "metadata", "annotations", "rigging.io/content-hash",
+			); ok {
+				out[u.Name()] = h
+			}
+		}
+	}
+	return out
 }
 
 func TestRenderProblems(t *testing.T) {
