@@ -56,6 +56,9 @@ services:
         - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8080}]}
   worker:
     image: example.dev/blog/worker:2
+    volumes:
+      - {type: volume, target: /var/cache/worker}
+      - {type: tmpfs, target: /run/worker, tmpfs: {size: 32Mi}}
     dependsOn:
       web: {condition: ready}
     readiness:

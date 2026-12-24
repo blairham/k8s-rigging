@@ -318,16 +318,16 @@ func TestProblems(t *testing.T) {
 		},
 		{
 			name: "storage",
-			doc: "services:\n  a:\n    image: a\n    kubernetes: {storage: {size: 1Gi}}\n" +
+			doc: "services:\n  a:\n    image: a\n    volumes: [{type: volume, target: /scratch}]\n    kubernetes: {storage: {size: 1Gi}}\n" +
 				"  b:\n    image: b\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: lots, class: Fast}}\n" +
 				"  c:\n    image: c\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {size: \"0\"}}\n" +
 				"  d:\n    image: d\n    volumes: [{type: volume, source: d, target: /d}]\n    kubernetes: {storage: {class: fast}}\n",
 			want: []string{
-				"4:34: services.a.kubernetes.storage: the service has no named volume to size",
-				`8:34: services.b.kubernetes.storage.size: "lots" is not a quantity such as "5Gi"`,
-				`8:47: services.b.kubernetes.storage.class: "Fast" is not a valid StorageClass name`,
-				"12:34: services.c.kubernetes.storage.size: must be more than zero",
-				`16:17: services.d.kubernetes.storage.size: a size is required, such as "5Gi"`,
+				"5:34: services.a.kubernetes.storage: the service has no named volume to size",
+				`9:34: services.b.kubernetes.storage.size: "lots" is not a quantity such as "5Gi"`,
+				`9:47: services.b.kubernetes.storage.class: "Fast" is not a valid StorageClass name`,
+				"13:34: services.c.kubernetes.storage.size: must be more than zero",
+				`17:17: services.d.kubernetes.storage.size: a size is required, such as "5Gi"`,
 			},
 		},
 		{

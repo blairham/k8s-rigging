@@ -331,8 +331,14 @@ func (s *svcRender) storage() {
 	for i, v := range s.svc.Model.Volumes {
 		p := fmt.Sprintf("%s.volumes[%d]", s.path, i)
 		var name string
-		switch v.Type {
-		case spec.VolumeNamed:
+		switch {
+		case v.Type == spec.VolumeNamed && v.Source == "":
+			// Anonymous: disk scratch that lives as long as the pod.
+			name = "scratch-" + strconv.Itoa(i)
+			s.volumes = append(s.volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{},
+			}})
+		case v.Type == spec.VolumeNamed:
 			claim := corev1.PersistentVolumeClaim{
 				ObjectMeta: s.meta(v.Source),
 				Spec: corev1.PersistentVolumeClaimSpec{
@@ -353,11 +359,18 @@ func (s *svcRender) storage() {
 					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim.Name},
 				}})
 			}
-		case spec.VolumeTemp:
+		case v.Type == spec.VolumeTemp:
 			name = "tmp-" + strconv.Itoa(i)
-			s.volumes = append(s.volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
-				EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory},
-			}})
+			dir := &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}
+			if v.Size != "" {
+				limit, err := resource.ParseQuantity(v.Size)
+				if err != nil {
+					s.r.errorf(p+".tmpfs.size", "%q is not a quantity", v.Size)
+					continue
+				}
+				dir.SizeLimit = &limit
+			}
+			s.volumes = append(s.volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{EmptyDir: dir}})
 		default:
 			s.r.errorf(p, "a %s volume cannot be honored: a cluster has no path on the developer's machine", v.Type)
 			continue
