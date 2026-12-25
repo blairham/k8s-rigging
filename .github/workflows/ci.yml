@@ -25,7 +25,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    uses: blairham/.github/.github/workflows/go-ci.yml@97142d2a0a103d077307ab8e812a818f9a82e2b1 # v0.0.7
+    uses: blairham/.github/.github/workflows/go-ci.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
     with:
       # The envtest tier needs a kube-apiserver and etcd; make test-envtest
       # fetches them and fails rather than skips without them.
