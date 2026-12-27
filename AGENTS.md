@@ -95,9 +95,8 @@ regenerate the golden with `go test ./identity -run TestNamingContract -update`,
 - `pr-title.yml` requires a Conventional Commit title: it is the changelog entry and the bump.
 - Releases are release-please's (`release-please.yml`): merging its `chore(main): release X.Y.Z`
   pull request tags and calls `release.yml`, which runs `go-release.yml`. GoReleaser builds the CLI
-  for linux and darwin and ships it as a bottled Homebrew formula in `blairham/homebrew-tap`
-  (`homebrew_bottles:`, from the `blairham/goreleaser` fork that `release.yml` selects with
-  `goreleaser-ref`), with a signed `checksums.txt` and provenance. The first release is `v0.0.0`.
+  for linux and darwin as release archives, with a signed `checksums.txt` and provenance. There is
+  no Homebrew formula: only the ecosystem's user-facing CLIs ship in `blairham/homebrew-tap`. The first release is `v0.0.0`.
 - The repository needs the same settings as the other release-please repos: the
   `RELEASE_APP_CLIENT_ID` variable, the `RELEASE_APP_PRIVATE_KEY` secret, private vulnerability
   reporting, and a `main` ruleset requiring the CI, CodeQL and PR title checks.
