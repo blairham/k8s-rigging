@@ -4,8 +4,9 @@ version: 2
 # See: https://goreleaser.com
 #
 # k8s-rigging is a library and a CLI. Library consumers `go get` it by tag;
-# the release builds the k8s-rigging binary, ships it as a bottled Homebrew
-# formula, and signs checksums.txt over every archive. release.yml attaches
+# the release builds the k8s-rigging binary as release archives (no Homebrew
+# formula: only the ecosystem's user-facing CLIs ship there), and signs
+# checksums.txt over every archive. release.yml attaches
 # build provenance.
 project_name: k8s-rigging
 
@@ -73,30 +74,7 @@ snapshot:
 # --release-notes, which replaces the generated commit list. Do not set
 # `changelog.disable`: it skips the stage that reads --release-notes too.
 
-# A formula, not a cask: it builds from the source archive below
-# (`brew install -s`) and pours bottles made from the release's darwin and
-# linux binaries. homebrew_bottles comes from blairham/goreleaser
-# (goreleaser/goreleaser#7342), which release.yml selects with goreleaser-ref;
-# official GoReleaser rejects this key.
-homebrew_bottles:
-  - name: k8s-rigging
-    ids:
-      - k8s-rigging
-    repository:
-      owner: blairham
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    homepage: https://github.com/blairham/k8s-rigging
-    description: Run a multi-service development environment on Kubernetes from one stack file
-    license: Apache-2.0
-    # A prerelease does not move the formula.
-    skip_upload: auto
-    bottles:
-      github_packages: blairham/k8s-rigging
-    test: |
-      system "#{bin}/k8s-rigging", "version"
-
-# The tarball the formula's `url` points at, for building from source.
+# The tagged source tarball, for building from source.
 source:
   enabled: true
 

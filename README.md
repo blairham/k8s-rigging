@@ -54,8 +54,11 @@ s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
 ## The command line
 
 ```sh
-brew install blairham/tap/k8s-rigging
+go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
 ```
+
+Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases). It is not
+in Homebrew; if you installed it from `blairham/tap`, `brew uninstall k8s-rigging` and use one of these.
 
 The cluster and engine come from `backends.yaml`, never from the stack file. Beside the stack:
 
