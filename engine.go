@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/blairham/stack-spec/backends"
@@ -20,8 +22,10 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/blairham/k8s-rigging/apply"
+	"github.com/blairham/k8s-rigging/capability"
 	"github.com/blairham/k8s-rigging/cluster"
 	"github.com/blairham/k8s-rigging/identity"
+	"github.com/blairham/k8s-rigging/image"
 	"github.com/blairham/k8s-rigging/inspect"
 	"github.com/blairham/k8s-rigging/render"
 	"github.com/blairham/k8s-rigging/secret"
@@ -65,6 +69,35 @@ type Options struct {
 	Poll time.Duration
 	// Adopt takes over objects and Secrets this tool did not create.
 	Adopt bool
+
+	// Builder builds the images of services with a build. Nil means the
+	// engine builds nothing, and does not claim the build feature.
+	Builder *image.Builder
+	// ProjectDir is the directory build contexts are relative to.
+	// Required with a Builder.
+	ProjectDir string
+	// Registry is where built images are pushed and pulled from. Nil
+	// means the cluster's own (from the session, or published by
+	// KEP-1755), else the in-cluster registry when InClusterRegistry is
+	// set; with none of these, Up refuses a stack with a build with a
+	// *NoRegistryError.
+	Registry *capability.Registry
+	// InClusterRegistry runs a registry inside the cluster when it has
+	// none of its own ([image.InCluster]).
+	InClusterRegistry bool
+}
+
+// NoRegistryError means a stack builds images and the cluster has no
+// registry to push them to.
+type NoRegistryError struct {
+	Services []string
+}
+
+// Error names the services and the ways to give the engine a registry.
+func (e *NoRegistryError) Error() string {
+	return fmt.Sprintf("rigging: services %s are built, but the cluster has no registry: "+
+		"set the engine's registry, use a cluster that publishes one (KEP-1755), "+
+		"or turn on the in-cluster registry", strings.Join(e.Services, ", "))
 }
 
 // Engine is k8s-rigging as a stack-spec engine. It is safe for concurrent
@@ -118,17 +151,93 @@ func Entry() backends.Entry { return backends.Entry{Name: EngineName} }
 // Name returns [EngineName].
 func (*Engine) Name() string { return EngineName }
 
-// Capabilities reports what the engine does. It does not build images or
-// publish host ports yet.
-func (*Engine) Capabilities() engine.Capabilities {
-	return engine.Capabilities{
-		Features: []engine.Feature{
-			engine.FeatureExec, engine.FeatureFiles, engine.FeatureFSGroup, engine.FeatureInit,
-			engine.FeatureKill, engine.FeatureLogs, engine.FeatureReadiness, engine.FeatureRestart,
-			engine.FeatureScale, engine.FeatureSecrets, engine.FeatureSidecars, engine.FeatureVolumes,
-		},
-		Blocks: []spec.BlockKind{spec.Kubernetes},
+// Capabilities reports what the engine does. It builds images only when
+// given a Builder and a ProjectDir, and does not publish host ports.
+func (e *Engine) Capabilities() engine.Capabilities {
+	features := []engine.Feature{
+		engine.FeatureExec, engine.FeatureFiles, engine.FeatureFSGroup, engine.FeatureInit,
+		engine.FeatureKill, engine.FeatureLogs, engine.FeatureReadiness, engine.FeatureRestart,
+		engine.FeatureScale, engine.FeatureSecrets, engine.FeatureSidecars, engine.FeatureVolumes,
 	}
+	if e.builds() {
+		features = append(features, engine.FeatureBuild)
+		slices.Sort(features)
+	}
+	return engine.Capabilities{Features: features, Blocks: []spec.BlockKind{spec.Kubernetes}}
+}
+
+func (e *Engine) builds() bool { return e.opts.Builder != nil && e.opts.ProjectDir != "" }
+
+// built lists the services of s with a build, sorted.
+func built(s *spec.Stack) []string {
+	var out []string
+	for name, svc := range s.Services {
+		if svc.Build != nil {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// registry decides where built images go: the engine's own, the
+// cluster's, or the in-cluster registry (started only when start is set,
+// so a plan creates nothing). The returned function ends what was started.
+func (e *Engine) registry(
+	ctx context.Context,
+	s *spec.Stack,
+	caps capability.Capabilities,
+	c *cluster.Clients,
+	start bool,
+) (capability.Registry, func(), error) {
+	noop := func() {}
+	switch {
+	case e.opts.Registry != nil:
+		return *e.opts.Registry, noop, nil
+	case caps.Registry != nil:
+		return *caps.Registry, noop, nil
+	case !e.opts.InClusterRegistry:
+		return capability.Registry{}, nil, &NoRegistryError{Services: built(s)}
+	}
+	ic := image.InCluster{
+		Kube: c.Kube, Config: c.Config, Namespace: e.opts.Identity.Name + "-" + image.InClusterName,
+		Labels: map[string]string{e.opts.Identity.OwnedNamespaceAnnotation(): "true"},
+		Poll:   e.opts.Poll,
+	}
+	if !start {
+		// A plan names where nodes would pull from, without creating it.
+		return capability.Registry{Push: image.InClusterName, Pull: "localhost:node-port"}, noop, nil
+	}
+	return ic.Start(ctx)
+}
+
+// images builds and pushes the stack's images, or with build unset only
+// names them, and returns the reference to run for each built service.
+func (e *Engine) images(
+	ctx context.Context,
+	s *spec.Stack,
+	sess engine.Session,
+	c *cluster.Clients,
+	build bool,
+	emit func(engine.Event),
+) (map[string]string, error) {
+	if len(built(s)) == 0 || !e.builds() {
+		// Nothing built: render runs every image as written.
+		return map[string]string{}, nil
+	}
+	caps, err := cluster.Capabilities(ctx, sess, c)
+	if err != nil {
+		return nil, err
+	}
+	reg, stop, err := e.registry(ctx, s, caps, c, build)
+	if err != nil {
+		return nil, err
+	}
+	defer stop()
+	if !build {
+		return image.Refs(e.opts.ProjectDir, s, reg, e.opts.Builder.Platform)
+	}
+	return e.opts.Builder.Ensure(ctx, e.opts.ProjectDir, s, reg, emit)
 }
 
 // Check refuses a stack the engine cannot run, changing nothing: what
@@ -193,7 +302,11 @@ func (e *Engine) Plan(ctx context.Context, s *spec.Stack, sess engine.Session, r
 	if err != nil {
 		return nil, err
 	}
-	return e.plan(ctx, s, sess, c, ref)
+	images, err := e.images(ctx, s, sess, c, false, nil)
+	if err != nil {
+		return nil, err
+	}
+	return e.plan(ctx, s, sess, c, ref, images)
 }
 
 type noPorts struct{}
@@ -208,6 +321,7 @@ func (e *Engine) plan(
 	sess engine.Session,
 	c *cluster.Clients,
 	ref engine.Ref,
+	images map[string]string,
 ) (*Plan, error) {
 	caps, err := cluster.Capabilities(ctx, sess, c)
 	if err != nil {
@@ -231,7 +345,9 @@ func (e *Engine) plan(
 	if err != nil {
 		return nil, err
 	}
-	p, err := render.Render(sp, render.Inputs{Secrets: set, ClusterID: id, Extensions: e.opts.Extensions})
+	p, err := render.Render(sp, render.Inputs{
+		Secrets: set, ClusterID: id, Extensions: e.opts.Extensions, Images: images,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +422,12 @@ func (e *Engine) Up(
 	if err != nil {
 		return nil, err
 	}
-	p, err := e.plan(ctx, s, sess, c, ref)
+	images, err := e.images(ctx, s, sess, c, true, emit)
+	if err != nil {
+		emit(engine.Event{Phase: engine.PhaseFailure, Message: err.Error()})
+		return nil, err
+	}
+	p, err := e.plan(ctx, s, sess, c, ref, images)
 	if err != nil {
 		return nil, err
 	}

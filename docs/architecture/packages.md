@@ -13,6 +13,7 @@ so a tool that embeds the library can do anything the CLI does.
 | `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
 | `apply` | applies a plan with server-side apply as one ApplySet per scope, waits for each level to be ready, prunes what dropped out, and tears an environment down from its labels. It never touches an object it did not create unless told to adopt it |
 | `cluster` | turns a stack-spec engine session into clients, and reads the cluster's capabilities and stable ID. `FromProvider` adapts a session from [cluster-providers](https://github.com/blairham/cluster-providers), whose `existing` provider the CLI uses |
+| `image` | builds a stack's images with docker buildx, tags each by its content, and pushes the ones a registry lacks, with an injected keychain and no provider-specific code; `InCluster` runs a registry in the cluster for one with none |
 | `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
 | `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
 | `command` | the CLI, on the packages above alone |
