@@ -46,6 +46,10 @@ func Convert(c providers.Capabilities) capability.Capabilities {
 		IngressClass:   c.IngressClass,
 		Layered:        c.Layered,
 		DefaultIngress: c.DefaultIngress,
+
+		StorageClasses:      slices.Clone(c.StorageClasses),
+		DefaultStorageClass: c.DefaultStorageClass,
+		Zones:               slices.Clone(c.Zones),
 	}
 	if r := c.Registry; r != nil {
 		out.Registry = &capability.Registry{Push: r.Push, Pull: r.Pull}
