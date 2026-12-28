@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/blairham/k8s-rigging/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### Added
+
+* k8s-rigging engine plugin (stack/engine/k8s-rigging) ([#67](https://github.com/blairham/k8s-rigging/issues/67)) ([32876a1](https://github.com/blairham/k8s-rigging/commit/32876a1564942dfbeeede271fa35de55d4429284))
+
+
+### Fixed
+
+* **readme:** put the stack example back first in the quick start ([#64](https://github.com/blairham/k8s-rigging/issues/64)) ([684038b](https://github.com/blairham/k8s-rigging/commit/684038b49d417b9d3d1fd96704525cf8b3ea034c)), closes [#63](https://github.com/blairham/k8s-rigging/issues/63)
+
 ## [0.5.0](https://github.com/blairham/k8s-rigging/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
