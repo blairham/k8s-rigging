@@ -132,8 +132,16 @@ func (*Engine) Capabilities() engine.Capabilities {
 
 // Check refuses a stack the engine cannot run, changing nothing: what
 // stack-spec's shared check finds, and every problem in its kubernetes
-// blocks.
-func (e *Engine) Check(_ context.Context, s *spec.Stack, _ engine.Session) error {
+// blocks; and a session it cannot run on (a *engine.SessionKindError). A
+// nil session checks the stack alone.
+func (e *Engine) Check(_ context.Context, s *spec.Stack, sess engine.Session) error {
+	// A session it cannot run on (a docker session) is refused before
+	// the stack is looked at.
+	if sess != nil {
+		if err := engine.CheckSession(EngineName, e.Capabilities(), sess); err != nil {
+			return err
+		}
+	}
 	var problems []error
 	var ce *engine.CheckError
 	if err := engine.CheckStack(EngineName, e.Capabilities(), s); errors.As(err, &ce) {
