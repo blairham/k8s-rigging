@@ -45,7 +45,8 @@ and it never changes your current kube context.
 go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
 ```
 
-Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases).
+Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases). It is not
+in Homebrew; if you installed it from `blairham/tap`, `brew uninstall k8s-rigging` and use one of these.
 
 Beside a `stack.yaml`, name the cluster in `backends.yaml`:
 
