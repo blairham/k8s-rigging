@@ -277,3 +277,26 @@ type sink struct {
 }
 
 func (s *sink) Event(e engine.Event) { s.events = append(s.events, e) }
+
+type dockerOnlySession struct{}
+
+func (dockerOnlySession) Cluster() engine.Cluster {
+	return engine.Cluster{Provider: "docker", Name: "default"}
+}
+
+func (dockerOnlySession) Kubeconfig(context.Context) ([]byte, error) {
+	return nil, engine.ErrNotKubernetes
+}
+func (dockerOnlySession) Kind() engine.SessionKind { return engine.SessionDocker }
+func (dockerOnlySession) Docker(context.Context) (engine.DockerEndpoint, error) {
+	return engine.DockerEndpoint{Host: "unix:///var/run/docker.sock"}, nil
+}
+
+// TestCheckRefusesADockerSession: the engine runs on Kubernetes only, and
+// says so before looking at the stack.
+func TestCheckRefusesADockerSession(t *testing.T) {
+	var sk *engine.SessionKindError
+	if err := newEngine(t).Check(t.Context(), load(t, shop), dockerOnlySession{}); !errors.As(err, &sk) {
+		t.Errorf("Check on a docker session = %v, want a *engine.SessionKindError", err)
+	}
+}

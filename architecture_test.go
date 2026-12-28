@@ -49,6 +49,8 @@ func importGraph() map[string][]string {
 		"inspect":           {"identity", "apply"},
 		"command":           {".", "cluster", "identity", "inspect", "render"},
 		"cmd/k8s-rigging":   {"command"},
+		// The engine's plugin binary, its own module: a main, like cmd/.
+		"plugins/k8s-rigging": {".", "identity"},
 	}
 }
 
@@ -57,8 +59,9 @@ func importGraph() map[string][]string {
 func stdlibOnly() []string { return []string{"identity", "capability", "portstore"} }
 
 // processDirs may touch the process: the environment, standard streams,
-// exit, signals, the working and home directories.
-func processDirs() []string { return []string{"command", "cmd"} }
+// exit, signals, the working and home directories. plugins/ holds plugin
+// binaries, mains like those under cmd/.
+func processDirs() []string { return []string{"command", "cmd", "plugins"} }
 
 // forbiddenPackages are imports only processDirs may use.
 func forbiddenPackages() []string { return []string{"flag", "log", "os/signal"} }

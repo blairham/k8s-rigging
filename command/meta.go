@@ -89,6 +89,10 @@ func backendHelp() string {
     Layer a vcluster on the cluster, or not. This build has no vcluster
     support, so -vcluster is refused.
 
+  -addon=<name>, -no-addon=<name>
+    Install an add-on, or do not install one the files name; each is
+    repeatable. This build has no add-ons, so naming one is refused.
+
   -kubeconfig=<path>
     The existing provider's kubeconfig file. Defaults to the first file
     in $KUBECONFIG, else ~/.kube/config.

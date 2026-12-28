@@ -75,6 +75,15 @@ type Capabilities struct {
 	// default IngressClass, so an Ingress names no class. It means nothing
 	// when IngressClass is set.
 	DefaultIngress bool
+	// StorageClasses are the StorageClasses a PersistentVolumeClaim may
+	// name, sorted. Empty means none.
+	StorageClasses []string
+	// DefaultStorageClass is the StorageClass a claim that names none
+	// gets. Empty means such a claim is never bound.
+	DefaultStorageClass string
+	// Zones are the zones the cluster's nodes are in, from their
+	// topology.kubernetes.io/zone labels, sorted. Empty means no node says.
+	Zones []string
 }
 
 // ServesIngress reports whether an Ingress can be served on the cluster.

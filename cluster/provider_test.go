@@ -36,8 +36,11 @@ func TestConvertCarriesEveryFact(t *testing.T) {
 		NodeGroups: []providers.NodeGroup{
 			{Name: "api", Labels: map[string]string{"pool": "api"}, Taints: []string{"dedicated=api:NoSchedule"}},
 		},
-		Layered:        true,
-		DefaultIngress: true,
+		Layered:             true,
+		DefaultIngress:      true,
+		StorageClasses:      []string{"fast", "standard"},
+		DefaultStorageClass: "standard",
+		Zones:               []string{"zone-a", "zone-b"},
 	}
 	want := capability.Capabilities{
 		Registry: &capability.Registry{Push: "push.example.dev", Pull: "pull.example.dev"},
@@ -50,8 +53,11 @@ func TestConvertCarriesEveryFact(t *testing.T) {
 		NodeGroups: []capability.NodeGroup{
 			{Name: "api", Labels: map[string]string{"pool": "api"}, Taints: []string{"dedicated=api:NoSchedule"}},
 		},
-		Layered:        true,
-		DefaultIngress: true,
+		Layered:             true,
+		DefaultIngress:      true,
+		StorageClasses:      []string{"fast", "standard"},
+		DefaultStorageClass: "standard",
+		Zones:               []string{"zone-a", "zone-b"},
 	}
 	got := cluster.Convert(in)
 	if !reflect.DeepEqual(got, want) {
