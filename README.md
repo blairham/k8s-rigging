@@ -48,7 +48,34 @@ go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
 Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases). It is not
 in Homebrew; if you installed it from `blairham/tap`, `brew uninstall k8s-rigging` and use one of these.
 
-Beside a `stack.yaml`, name the cluster in `backends.yaml`:
+A `stack.yaml` is stack-spec's model plus a `kubernetes:` block:
+
+```yaml
+kubernetes:
+  isolation: shared            # or dedicated: a control plane of its own
+  secrets:
+    db-password:
+      generate: {length: 32}
+    web-tls:
+      tls: {hosts: [web.example.dev]}
+services:
+  db:
+    image: postgres:17
+    ports: [5432]
+    volumes: [{type: volume, source: data, target: /var/lib/postgresql/data}]
+    secrets:
+      POSTGRES_PASSWORD: {ref: db-password}
+    kubernetes:
+      kind: StatefulSet
+      storage: {size: 5Gi}
+  web:
+    image: example.dev/web:1
+    ports: [{container: 8080, name: http}]
+    kubernetes:
+      expose: [{port: http, host: web.example.dev}]
+```
+
+Beside it, name the cluster in `backends.yaml`:
 
 ```yaml
 backends:
