@@ -123,8 +123,9 @@ func (*Engine) Name() string { return EngineName }
 func (*Engine) Capabilities() engine.Capabilities {
 	return engine.Capabilities{
 		Features: []engine.Feature{
-			engine.FeatureExec, engine.FeatureKill, engine.FeatureLogs, engine.FeatureReadiness,
-			engine.FeatureRestart, engine.FeatureScale, engine.FeatureSecrets, engine.FeatureVolumes,
+			engine.FeatureExec, engine.FeatureFiles, engine.FeatureFSGroup, engine.FeatureInit,
+			engine.FeatureKill, engine.FeatureLogs, engine.FeatureReadiness, engine.FeatureRestart,
+			engine.FeatureScale, engine.FeatureSecrets, engine.FeatureSidecars, engine.FeatureVolumes,
 		},
 		Blocks: []spec.BlockKind{spec.Kubernetes},
 	}
@@ -180,6 +181,9 @@ type Plan struct {
 	Secrets *secret.Set
 	// Spec is the stack resolved for the environment.
 	Spec *stack.Spec
+	// Warnings are what the stack uses that still works but is
+	// deprecated; Up reports each as a check event.
+	Warnings []spec.Problem
 }
 
 // Plan makes the plan for s as ref on the session's cluster. It reads the
@@ -231,7 +235,7 @@ func (e *Engine) plan(
 	if err != nil {
 		return nil, err
 	}
-	return &Plan{Render: p, Secrets: set, Spec: sp}, nil
+	return &Plan{Render: p, Secrets: set, Spec: sp, Warnings: st.Warnings}, nil
 }
 
 type secretReader struct{ kube kubernetes.Interface }
@@ -305,6 +309,9 @@ func (e *Engine) Up(
 	p, err := e.plan(ctx, s, sess, c, ref)
 	if err != nil {
 		return nil, err
+	}
+	for _, w := range p.Warnings {
+		emit(engine.Event{Phase: engine.PhaseCheck, Message: w.String()})
 	}
 	_, err = apply.Apply(ctx, p.Render, p.Secrets.Objects(p.Spec.Identity, p.Spec.Env),
 		apply.Targets{Workload: target(c, p.Render.ClusterID())},

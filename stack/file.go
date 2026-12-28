@@ -53,9 +53,16 @@ type fileService struct {
 	Annotations     map[string]at[string] `yaml:"annotations"`
 	Headless        at[bool]              `yaml:"headless"`
 	PublishNotReady at[bool]              `yaml:"publishNotReady"`
-	Files           []fileFile            `yaml:"files"`
-	Init            []fileContainer       `yaml:"init"`
-	Sidecars        []fileContainer       `yaml:"sidecars"`
+	// Files, Init, Sidecars and FSGroup are deprecated here: they are
+	// fields of stack-spec's model, which adoptModel copies in.
+	Files    []fileFile      `yaml:"files"`
+	Init     []fileContainer `yaml:"init"`
+	Sidecars []fileContainer `yaml:"sidecars"`
+	// SharedStorage names the model's sidecars that mount the service's
+	// persistent volumes.
+	SharedStorage []at[string] `yaml:"sharedStorage"`
+	// paths are the model paths of the fields adoptModel copied in.
+	paths map[string]string
 }
 
 type fileContainer struct {

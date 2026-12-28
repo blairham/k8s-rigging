@@ -35,10 +35,35 @@ services:
 The top-level block holds the environment's isolation and its Secrets: generated values, TLS
 certificates signed by the environment's own CA, values the caller supplies, and references to
 Secrets made elsewhere. A service's block chooses its workload kind and storage, how it is exposed,
-and the pod details the neutral model has no words for (node group, labels, annotations, sidecars,
-files, `fsGroup`, pod fields). The renderer's test stacks,
-[`plain`](../../render/testdata/plain/stack.yaml) and
+and the pod details the neutral model has no words for (node group, labels, annotations, pod
+fields). The renderer's test stacks, [`plain`](../../render/testdata/plain/stack.yaml) and
 [`layered`](../../render/testdata/layered/stack.yaml), are worked examples of most of them.
+
+## Files, init steps, sidecars and `fsGroup`
+
+These are stack-spec's model fields (`services.<name>.files`, `init`, `sidecars` and `fsGroup`), so
+a stack that uses them runs on either engine. On Kubernetes, files are one ConfigMap per pod, init
+steps are init containers, sidecars are containers of the service's pod (sharing its network and
+lifecycle), and `fsGroup` is the pod's `securityContext.fsGroup`. A Job cannot have sidecars.
+
+One detail stays in the service's `kubernetes:` block: `sharedStorage` lists the sidecars that
+mount the service's persistent volumes as well.
+
+```yaml
+services:
+  web:
+    image: example.dev/web:1
+    fsGroup: 2000
+    files: [{path: /etc/web.conf, content: "listen :8080\n"}]
+    sidecars: [{name: proxy, image: example.dev/proxy:1, ports: [{name: proxy, container: 8443}]}]
+    kubernetes:
+      sharedStorage: [proxy]
+```
+
+**Deprecated:** the same four fields inside the `kubernetes:` block still work for one release,
+with a warning (a check event at `Up`) naming where each moves; they will be removed in the next.
+Setting one in both places is an error. A sidecar written in the block keeps its
+`inheritEnvironment` and `sharedStorage` keys until then.
 
 A block for another engine (such as `compose:`) is refused, never ignored. Decoding is strict: an
 unknown key is an error, and every problem in a stack is reported at once, located by file, line

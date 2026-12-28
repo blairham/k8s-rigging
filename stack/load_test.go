@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -403,6 +404,127 @@ func TestProblems(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := problems(t, tt.doc, identity.Identity{})
 			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
+			}
+		})
+	}
+}
+
+// TestModelFields: the model's files, init steps, sidecars and fsGroup
+// become the service's settings exactly as the kubernetes block's did, the
+// block's forms still work with a warning, and setting one in both places
+// is an error.
+func TestModelFields(t *testing.T) {
+	load := func(t *testing.T, doc string) (*stack.Stack, error) {
+		t.Helper()
+		return stack.Load(t.Context(), stack.LoadOptions{Root: fstest.MapFS{"stack.yaml": {Data: []byte(doc)}}})
+	}
+	model := "services:\n  web:\n    image: w\n    ports: [{container: 80}]\n" +
+		"    fsGroup: 2000\n    files: [{path: /etc/w.conf, content: x, mode: 0600}]\n" +
+		"    init: [{name: migrate, command: echo hi}]\n" +
+		"    sidecars: [{name: proxy, image: p, ports: [{name: proxy, container: 8080}]}]\n" +
+		"    kubernetes: {sharedStorage: [proxy]}\n"
+	s, err := load(t, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := s.Services["web"]
+	if web.FSGroup == nil || *web.FSGroup != 2000 {
+		t.Errorf("FSGroup = %v", web.FSGroup)
+	}
+	if len(web.Files) != 1 || web.Files[0].Path != "/etc/w.conf" || web.Files[0].Mode == nil ||
+		*web.Files[0].Mode != 0o600 {
+		t.Errorf("Files = %+v", web.Files)
+	}
+	if len(web.Init) != 1 || !reflect.DeepEqual(web.Init[0].Command, []string{"/bin/sh", "-c", "echo hi"}) {
+		t.Errorf("Init = %+v", web.Init)
+	}
+	if len(web.Sidecars) != 1 || !web.Sidecars[0].SharedStorage || web.Sidecars[0].Ports[0].Container != 8080 {
+		t.Errorf("Sidecars = %+v", web.Sidecars)
+	}
+	if len(s.Warnings) != 0 {
+		t.Errorf("Warnings = %v", s.Warnings)
+	}
+
+	block := "services:\n  web:\n    image: w\n    kubernetes:\n      fsGroup: 2000\n" +
+		"      files: [{path: /etc/w.conf, content: x}]\n      sidecars: [{name: proxy, image: p}]\n"
+	s, err = load(t, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(s.Warnings))
+	for _, w := range s.Warnings {
+		got = append(got, w.Path+": "+w.Message)
+	}
+	want := []string{
+		"services.web.kubernetes.files: is deprecated and will be removed in the next release: move it to services.web.files",
+		"services.web.kubernetes.fsGroup: is deprecated and will be removed in the next release: move it to services.web.fsGroup",
+		"services.web.kubernetes.sidecars: is deprecated and will be removed in the next release: move it to services.web.sidecars",
+	}
+	slices.Sort(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings:\n%s", strings.Join(got, "\n"))
+	}
+	if web := s.Services["web"]; web.FSGroup == nil || len(web.Files) != 1 || len(web.Sidecars) != 1 {
+		t.Errorf("the block's forms were not honored: %+v", web)
+	}
+
+	both := problems(
+		t,
+		"services:\n  web:\n    image: w\n    fsGroup: 1\n    kubernetes:\n      fsGroup: 2\n",
+		identity.Identity{},
+	)
+	if want := []string{
+		"6:7: services.web.kubernetes.fsGroup: is set both here and as services.web.fsGroup: keep only services.web.fsGroup",
+	}; !reflect.DeepEqual(
+		both,
+		want,
+	) {
+		t.Errorf("both: %q", both)
+	}
+}
+
+func TestModelFieldProblems(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want []string
+	}{
+		{
+			name: "a Job's model sidecars",
+			doc:  "services:\n  m:\n    image: m\n    sidecars: [{name: s}]\n    kubernetes: {kind: Job}\n",
+			want: []string{
+				"services.m.sidecars: a Job cannot have sidecars: a sidecar never exits, so the Job would never complete",
+			},
+		},
+		{
+			name: "a model file the cluster cannot name",
+			doc:  "services:\n  web:\n    image: w\n    files: [{path: '/etc/a b', content: x}]\n",
+			want: []string{
+				`services.web.files[0].path: "/etc/a b" cannot be written: use only letters, digits, '-', '_', '.' and '/'`,
+			},
+		},
+		{
+			name: "sharedStorage names no sidecar",
+			doc:  "services:\n  web:\n    image: w\n    kubernetes: {sharedStorage: [nope]}\n",
+			want: []string{`4:34: services.web.kubernetes.sharedStorage[0]: the service has no sidecar named "nope"`},
+		},
+		{
+			name: "a sidecar's udp port",
+			doc:  "services:\n  web:\n    image: w\n    sidecars: [{name: s, ports: [{container: 53, protocol: udp}]}]\n",
+			want: []string{
+				"services.web.sidecars[0].ports[0].protocol: a sidecar's port is published by the service's Service over TCP: udp is not supported",
+			},
+		},
+		{
+			name: "a model problem is reported once",
+			doc:  "services:\n  web:\n    image: w\n    fsGroup: -1\n",
+			want: []string{"4:5: services.web.fsGroup: cannot be negative"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := problems(t, tt.doc, identity.Identity{}); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
 			}
 		})

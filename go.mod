@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/blairham/cluster-providers v0.6.0
-	github.com/blairham/stack-spec v0.7.0
+	github.com/blairham/stack-spec v0.9.0
 	github.com/hashicorp/cli v1.1.7
 	github.com/jessevdk/go-flags v1.6.1
 	go.yaml.in/yaml/v3 v3.0.6

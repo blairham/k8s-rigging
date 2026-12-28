@@ -26,6 +26,26 @@ services:
       retries: 3
       startPeriod: 10s
     resources: {cpuRequest: 250m, memoryRequest: 128Mi, memoryLimit: 256Mi}
+    fsGroup: 10001
+    files:
+      - path: /etc/blog/blog.yaml
+        content: |
+          listen: ":8080"
+          theme: plain
+      - {path: /usr/local/bin/warm.sh, content: "#!/bin/sh\nexec /bin/web --warm\n", mode: 0755}
+    sidecars:
+      - name: cache-warmer
+        image: example.dev/blog/warmer:2
+        ports: [{name: warm, container: 9102}]
+        readiness: {http: {port: warm, path: /ready}, interval: 2s, retries: 3}
+        resources: {cpuRequest: 20m, memoryLimit: 64Mi}
+        files:
+          - {path: /etc/warmer/urls.txt, content: "/\n/about\n"}
+      - name: log-shipper
+        image: example.dev/blog/shipper:1
+        ownEnvironment: true
+        environment: {SHIP_TO: logs.example.dev}
+      - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8443}]}
     kubernetes:
       namespace: front
       nodeGroup: gpu
@@ -35,26 +55,6 @@ services:
       containerName: app
       headless: true
       publishNotReady: true
-      fsGroup: 10001
-      files:
-        - path: /etc/blog/blog.yaml
-          content: |
-            listen: ":8080"
-            theme: plain
-        - {path: /usr/local/bin/warm.sh, content: "#!/bin/sh\nexec /bin/web --warm\n", mode: 0755}
-      sidecars:
-        - name: cache-warmer
-          image: example.dev/blog/warmer:2
-          ports: [{name: warm, container: 9102}]
-          readiness: {http: {port: warm, path: /ready}, interval: 2s, retries: 3}
-          resources: {cpuRequest: 20m, memoryLimit: 64Mi}
-          files:
-            - {path: /etc/warmer/urls.txt, content: "/\n/about\n"}
-        - name: log-shipper
-          image: example.dev/blog/shipper:1
-          inheritEnvironment: false
-          environment: {SHIP_TO: logs.example.dev}
-        - {name: tls-proxy, image: example.dev/blog/tls-proxy:1, ports: [{container: 8443}]}
   worker:
     image: example.dev/blog/worker:2
     volumes:
