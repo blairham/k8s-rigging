@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/blairham/k8s-rigging/compare/v0.6.0...v0.7.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the k8s-rigging command and its release archives are retired. Run stacks through a host that launches the engine plugin (kind-compose with engine: k8s-rigging), or embed the library as examples/lifecycle does. Library packages are unchanged.
+
+### Added
+
+* honor the model's files, init, sidecars, fsGroup and shell commands; deprecate the kubernetes block forms ([#71](https://github.com/blairham/k8s-rigging/issues/71)) ([d3f4fd9](https://github.com/blairham/k8s-rigging/commit/d3f4fd91ee662e08777ba20fce3d52aeccebfae4)), closes [#68](https://github.com/blairham/k8s-rigging/issues/68)
+* **image:** build stack images and push them to the cluster's registry ([#73](https://github.com/blairham/k8s-rigging/issues/73)) ([430f7d9](https://github.com/blairham/k8s-rigging/commit/430f7d9fa5898f42a1aae06362d9735377ec927c)), closes [#69](https://github.com/blairham/k8s-rigging/issues/69)
+* retire the k8s-rigging CLI; the library and engine plugin remain ([#74](https://github.com/blairham/k8s-rigging/issues/74)) ([deb3151](https://github.com/blairham/k8s-rigging/commit/deb3151f4556b62ec4298acecb909047bab445c7)), closes [#70](https://github.com/blairham/k8s-rigging/issues/70) [#13](https://github.com/blairham/k8s-rigging/issues/13) [#10](https://github.com/blairham/k8s-rigging/issues/10)
+
 ## [0.6.0](https://github.com/blairham/k8s-rigging/compare/v0.5.0...v0.6.0) (2026-12-28)
 
 
