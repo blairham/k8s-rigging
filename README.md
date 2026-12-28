@@ -1,57 +1,45 @@
 # k8s-rigging
 
-A CLI and a Go library for running a multi-service development environment on Kubernetes from
-one declarative stack file.
+[![CI](https://github.com/blairham/k8s-rigging/actions/workflows/ci.yml/badge.svg)](https://github.com/blairham/k8s-rigging/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/blairham/k8s-rigging/actions/workflows/codeql.yml/badge.svg)](https://github.com/blairham/k8s-rigging/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/blairham/k8s-rigging/badge)](https://scorecard.dev/viewer/?uri=github.com/blairham/k8s-rigging)
+[![Go Reference](https://pkg.go.dev/badge/github.com/blairham/k8s-rigging.svg)](https://pkg.go.dev/github.com/blairham/k8s-rigging)
+[![Go version](https://img.shields.io/github/go-mod/go-version/blairham/k8s-rigging)](go.mod)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status: pre-release.** It can load a stack, bring it up on a cluster you already have, read
-> it back and tear it down, from the command line or as a library. Image builds, local port
-> forwards and clusters of its own are not here yet.
+**k8s-rigging** runs a multi-service development environment on Kubernetes from one declarative
+stack file. It is a CLI and a Go library: the CLI is built only on the public packages, so a tool
+that embeds the library can do anything the CLI does.
 
-## The stack file
+> [!NOTE]
+> **Pre-release.** It can load a stack, bring it up on a cluster you already have, read it back
+> and tear it down, from the command line or as a library. Image builds, local port forwards and
+> clusters of its own are not here yet; see [Known gaps](#known-gaps).
 
-A stack is [stack-spec](https://github.com/blairham/stack-spec)'s neutral model, `stack.yaml`
-(plus an optional `stack.local.yaml`), with a typed `kubernetes:` block for what only a
-Kubernetes-native engine can honor:
+## Why
 
-```yaml
-kubernetes:
-  isolation: shared            # or dedicated: a control plane of its own
-  secrets:
-    db-password:
-      generate: {length: 32}
-    web-tls:
-      tls: {hosts: [web.example.dev]}
-services:
-  db:
-    image: postgres:17
-    ports: [5432]
-    volumes: [{type: volume, source: data, target: /var/lib/postgresql/data}]
-    secrets:
-      POSTGRES_PASSWORD: {ref: db-password}
-    kubernetes:
-      kind: StatefulSet
-      storage: {size: 5Gi}
-  web:
-    image: example.dev/web:1
-    ports: [{container: 8080, name: http}]
-    kubernetes:
-      expose: [{port: http, host: web.example.dev}]
-```
+A development environment is usually described twice: once for a laptop and again for the
+cluster, and the two drift. k8s-rigging reads [stack-spec](https://github.com/blairham/stack-spec)'s
+neutral `stack.yaml`, the same model other engines run, and adds only a typed `kubernetes:` block
+for what a Kubernetes-native engine alone can honor. The cluster comes from `backends.yaml` or a
+flag, never from the stack file, so one stack runs wherever the backend points.
 
-A block for another engine (such as `compose:`) is refused, never ignored. Every problem in a
-stack is reported at once, located by file, line and column.
+On a shared cluster it has to be safe to run beside everything else, so it **never touches what it
+did not create**: everything it makes carries its identity's labels, removal goes by those labels,
+and it never changes your current kube context.
 
-Environment values and exposed hosts may use three tokens: `${rigging:environment}`,
-`${rigging:owner}` and `${rigging:namespace}`. Any other `${rigging:...}` is an error; every other
-`${...}` is passed to the service untouched. Tokens never read your environment.
+## What works
 
-An extension registered by the embedding tool is configured under `kubernetes.extensions.<name>`, and its settings are decoded strictly into its own type: an unknown key or an unregistered extension is a located problem.
+| | |
+|---|---|
+| Stacks | stack-spec's model plus the `kubernetes:` block, strictly decoded: every problem reported at once, by file, line and column; a block for another engine refused, never ignored |
+| Workloads | Deployments, StatefulSets with storage, Jobs, sidecars, files, readiness, resources, `dependsOn` ordering |
+| Secrets | generated values, a CA per environment and the TLS certificates it signs, values from the caller, references to Secrets made elsewhere; values never printed, only fingerprints |
+| Apply | server-side apply as one KEP-3659 ApplySet per scope, level by level with readiness, pruning what dropped out of the stack |
+| Read back | `list`, `status` and `describe` from the cluster's labels alone, with no stack file needed |
+| Library | `Engine` implements stack-spec's engine contract and passes its conformance suite |
 
-```go
-s, err := stack.Load(ctx, stack.LoadOptions{Root: os.DirFS(dir)})
-```
-
-## The command line
+## Quick start
 
 ```sh
 go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
@@ -60,7 +48,7 @@ go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
 Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases). It is not
 in Homebrew; if you installed it from `blairham/tap`, `brew uninstall k8s-rigging` and use one of these.
 
-The cluster and engine come from `backends.yaml`, never from the stack file. Beside the stack:
+Beside a `stack.yaml`, name the cluster in `backends.yaml`:
 
 ```yaml
 backends:
@@ -78,53 +66,68 @@ k8s-rigging validate    # check the stack, without a cluster
 k8s-rigging plan        # every object and Secret up would make; changes nothing
 k8s-rigging up          # apply, and wait for every service to be ready
 k8s-rigging status      # each service's state
-k8s-rigging list        # every environment on the cluster
-k8s-rigging describe    # the backend that runs it, and what each service is made of
 k8s-rigging down        # remove the environment
 ```
 
-`-cluster existing -context dev` chooses the same without a file. The `existing` provider is the
-only one so far: it runs on a cluster you already have, reads the kubeconfig you name (the first
-file in `$KUBECONFIG`, else `~/.kube/config`), and never changes its current context. Every
-command and option is in [docs/cli.md](docs/cli.md).
+[Getting started](docs/getting-started.md) walks through it on a local kind cluster.
 
-## Packages
+## How it runs
 
-| Package | What it does |
+The CLI loads the stack, resolves the backend (`backends.yaml` in the project, then in your config
+directory, then flags), and hands the library a kubeconfig holding the one context it was given.
+The library then:
+
+1. **resolves** the stack for one environment on one cluster (`stack`), with no I/O;
+2. **plans** every Secret (`secret`) and **renders** every object into units with readiness rules
+   (`render`), again with no I/O;
+3. **applies** the plan as ApplySets, waiting for each level to be ready and pruning what was
+   dropped (`apply`);
+4. **reads back** what is running by its labels alone (`inspect`).
+
+The `existing` provider, from [cluster-providers](https://github.com/blairham/cluster-providers),
+is the only one so far: it runs on a cluster you already have and never changes its current
+context. Every package and what it may import is in [Packages](docs/architecture/packages.md).
+
+## Documentation
+
+| | |
 |---|---|
-| `identity` | who the library acts as, and the versioned naming contract every label, namespace and context follows |
-| `capability` | typed facts about a cluster: registry, load balancers, ingress, node groups, workload identity, layering |
-| `stack` | loads and validates a stack: the model, then its `kubernetes:` blocks, and resolves it for one environment |
-| `portstore` | which host ports each environment on this machine uses, kept in one locked, atomically written file |
-| `secret` | plans every Secret an environment needs: generated values, a CA and the TLS certificates it signs, values from the caller, and checks for Secrets made elsewhere. Values are never printed, only fingerprints |
-| `render` | turns a resolved stack and its secret plan into a `Plan`: every object, grouped into units with readiness rules, for the environment and for the host under a layered cluster. Extensions contribute objects of their own |
-| `apply` | applies a plan with server-side apply as one ApplySet per scope, waits for each level to be ready, prunes what dropped out, and tears an environment down from its labels. It never touches an object it did not create unless told to adopt it |
-| `cluster` | turns a stack-spec engine session into clients, and reads the cluster's capabilities and stable ID. `FromProvider` adapts a session from [cluster-providers](https://github.com/blairham/cluster-providers), whose `existing` provider the CLI uses |
-| `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
-| `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
-| `command` | the CLI, on the packages above alone: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe` |
+| [Getting started](docs/getting-started.md) | a stack up on a local cluster, read back, and torn down |
+| [Stack file reference](docs/reference/stack-file.md) | the `kubernetes:` blocks, tokens, extensions and the identity |
+| [CLI reference](docs/cli.md) | every command and option, generated from the commands' help |
+| [Packages](docs/architecture/packages.md) | what each package does, and the rules the tests enforce |
+| [Docs index](docs/README.md) | everything above, by kind |
 
-The library never touches the process: no environment reads, standard streams, exits or home
-directory. Callers pass everything in.
+### Known gaps
 
-## Identity
+- No image builds: every image must already be pullable by the cluster.
+- No local port forwards: `up` prints the services' addresses inside the cluster.
+- No clusters of its own: `existing` is the only provider, `-vcluster` is refused by this build,
+  and `isolation: dedicated` is refused on a cluster that is not layered.
 
-Everything the library creates is marked as its own, so it never touches what it did not create.
-The defaults:
+## Tests
 
-| | Default |
-|---|---|
-| API group and label/annotation prefix | `rigging.io` |
-| server-side apply field manager | `rigging` |
-| namespace prefix | `rigging-` |
-| kube context prefix | `rigging/` |
+```sh
+go test -race ./...
+```
 
-A tool that embeds the library passes its own `identity.Identity` instead.
+No docker or cluster needed, and no test reads your real kubeconfig or home directory. The
+**envtest tier** (`apply`, the root package's engine and conformance tests, and the CLI's lifecycle
+test) runs a real kube-apiserver and etcd; it skips without their binaries, and `make test-envtest`
+fetches them and fails without them, as CI does. `architecture_test.go` enforces the import graph and
+that only the CLI touches the process.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [SECURITY.md](SECURITY.md).
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. Contributions require a
+signed [CLA](CLA.md), and this project follows a [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Report vulnerabilities privately, never in a public issue: see [SECURITY.md](SECURITY.md), which
+also says what k8s-rigging does with the credentials it is given. Releases are signed with cosign;
+see [Verifying a release](SECURITY.md#verifying-a-release).
 
 ## License
 
-[Apache 2.0](LICENSE).
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
