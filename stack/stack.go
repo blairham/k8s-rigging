@@ -44,6 +44,10 @@ type Stack struct {
 	Extensions map[string]any
 	// Isolation is how strongly the environment is kept apart.
 	Isolation Isolation
+	// Warnings are what still works but is deprecated, such as a field of
+	// the kubernetes block that moved into stack-spec's model, sorted by
+	// path. The engine reports each as a check event.
+	Warnings []spec.Problem
 }
 
 // Isolation says how strongly an environment is kept apart from others. It

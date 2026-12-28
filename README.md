@@ -33,7 +33,7 @@ and it never changes your current kube context.
 | | |
 |---|---|
 | Stacks | stack-spec's model plus the `kubernetes:` block, strictly decoded: every problem reported at once, by file, line and column; a block for another engine refused, never ignored |
-| Workloads | Deployments, StatefulSets with storage, Jobs, sidecars, files, readiness, resources, `dependsOn` ordering |
+| Workloads | Deployments, StatefulSets with storage, Jobs, readiness, resources, `dependsOn` ordering; the model's files, init steps, sidecars, `fsGroup` and shell-string commands |
 | Secrets | generated values, a CA per environment and the TLS certificates it signs, values from the caller, references to Secrets made elsewhere; values never printed, only fingerprints |
 | Apply | server-side apply as one KEP-3659 ApplySet per scope, level by level with readiness, pruning what dropped out of the stack |
 | Read back | `list`, `status` and `describe` from the cluster's labels alone, with no stack file needed |

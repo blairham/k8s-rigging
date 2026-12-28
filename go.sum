@@ -16,8 +16,8 @@ github.com/bgentry/speakeasy v0.1.0 h1:ByYyxL9InA1OWqxJqqp2A5pYHUrCiAL6K3J+LKSsQ
 github.com/bgentry/speakeasy v0.1.0/go.mod h1:+zsyZBPWlz7T6j88CTgSN5bM796AkVf0kBD4zp0CCIs=
 github.com/blairham/cluster-providers v0.6.0 h1:e/wS212k3MpNyF3i+En9OEbLbUiGIOsD2aNtCay/39s=
 github.com/blairham/cluster-providers v0.6.0/go.mod h1:+rXwtNEY5xbCBuuvpkK8S7UNDIKy1IlQtYq4QDeuHuk=
-github.com/blairham/stack-spec v0.7.0 h1:LZD2Zrvp/xGbQRqJVNWgAmGhBHFZrgLQZ7u2+bZ7/3s=
-github.com/blairham/stack-spec v0.7.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
+github.com/blairham/stack-spec v0.9.0 h1:XVD1/pm6e6d+Y/BnaKLyY3KWKjBFwWedin19jXPyIzs=
+github.com/blairham/stack-spec v0.9.0/go.mod h1:eU7BOWUszGbzXsbZhN/t8PQCkfqdFJ5q1ybkuUAf8Is=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=

@@ -121,7 +121,12 @@ func (l *loader) err() error {
 // file of block b, or at the block when the scalar was not written.
 func errorf[T any](l *loader, b spec.Block, a at[T], path, format string, args ...any) {
 	loc := b.Location()
-	if a.Set {
+	switch {
+	case a.Set && a.Line == 0:
+		// A value from the model, not the block: the model's own
+		// validation locates its fields, and these are reported by path.
+		loc = spec.Location{}
+	case a.Set:
 		loc.Line, loc.Column = a.Line, a.Column
 	}
 	l.problems = append(l.problems, spec.Problem{Path: path, Message: fmt.Sprintf(format, args...), Location: loc})
@@ -177,11 +182,11 @@ func (l *loader) stack() {
 		prefix := "services." + name
 		l.refuse(prefix, svc.Blocks)
 		out := Service{Kind: Deployment}
-		if b, ok := svc.Blocks[spec.Kubernetes]; ok {
-			var f fileService
-			if l.decode(b, &f) {
-				out = l.service(b, prefix+".kubernetes", svc, f)
-			}
+		var f fileService
+		b, ok := svc.Blocks[spec.Kubernetes]
+		if !ok || l.decode(b, &f) {
+			l.adoptModel(b, prefix, svc, &f)
+			out = l.service(b, prefix+".kubernetes", svc, f)
 		}
 		if out.Kind == Deployment && svc.Replicas != nil && *svc.Replicas > 1 && slices.ContainsFunc(
 			svc.Volumes,
@@ -325,7 +330,7 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 	}
 	if f.FSGroup.Set {
 		if g := f.FSGroup.V; g < 0 || g > math.MaxInt32 {
-			errorf(l, b, f.FSGroup, p+".fsGroup", "must be a group ID between 0 and %d", math.MaxInt32)
+			errorf(l, b, f.FSGroup, f.path(p, keyFSGroup), "must be a group ID between 0 and %d", math.MaxInt32)
 		} else {
 			out.FSGroup = &g
 		}
@@ -383,8 +388,8 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 			*o.into = o.v.V
 		}
 	}
-	fc := &fileCheck{l: l, b: b, svcPath: p + ".files", svc: svc}
-	out.Files = fc.list(p+".files", f.Files)
+	fc := &fileCheck{l: l, b: b, svcPath: f.path(p, keyFiles), svc: svc}
+	out.Files = fc.list(f.path(p, keyFiles), f.Files)
 	pod := &podNames{
 		files: fc,
 		containers: map[string]bool{
@@ -395,15 +400,16 @@ func (l *loader) service(b spec.Block, p string, svc spec.Service, f fileService
 		fields:  out.PodFields,
 	}
 	for i, c := range f.Init {
-		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s.init[%d]", p, i), c, pod, false))
+		out.Init = append(out.Init, l.container(b, fmt.Sprintf("%s[%d]", f.path(p, keyInit), i), c, pod, false))
 	}
 	for i, c := range f.Sidecars {
-		out.Sidecars = append(out.Sidecars, l.container(b, fmt.Sprintf("%s.sidecars[%d]", p, i), c, pod, true))
+		out.Sidecars = append(out.Sidecars, l.container(b, fmt.Sprintf("%s[%d]", f.path(p, keySidecars), i), c, pod, true))
 	}
 	if out.Kind == Job && len(f.Sidecars) > 0 {
-		errorf(l, b, f.Sidecars[0].Name, p+".sidecars",
+		errorf(l, b, f.Sidecars[0].Name, f.path(p, keySidecars),
 			"a Job cannot have sidecars: a sidecar never exits, so the Job would never complete")
 	}
+	l.sharedStorage(b, p, f, out.Sidecars)
 	fc.checkSize()
 	return out
 }

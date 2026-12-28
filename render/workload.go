@@ -125,10 +125,11 @@ func (s *svcRender) objectMeta() metav1.ObjectMeta {
 func (s *svcRender) container() corev1.Container {
 	m := s.svc.Model
 	c := corev1.Container{
-		Name:    cmp.Or(s.svc.Settings.ContainerName, s.svc.Name),
-		Image:   s.r.image(s.svc),
-		Command: slices.Clone(m.Entrypoint),
-		Args:    slices.Clone(m.Command),
+		Name:  cmp.Or(s.svc.Settings.ContainerName, s.svc.Name),
+		Image: s.r.image(s.svc),
+		// A shell-string command runs through /bin/sh -c.
+		Command: m.Entrypoint.Argv(),
+		Args:    m.Command.Argv(),
 	}
 	if c.Image == "" {
 		s.r.errorf(s.path+".build", "no image was built for the service")
