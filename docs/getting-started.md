@@ -1,27 +1,11 @@
 # Getting started
 
-This brings a two-service stack up on a local [kind](https://kind.sigs.k8s.io) cluster, reads it
-back, and tears it down. Any cluster you can reach with a kubeconfig works the same way.
+k8s-rigging is a library and an engine plugin; it has no command of its own. This brings a
+two-service stack up on a local [kind](https://kind.sigs.k8s.io) cluster through a host that runs
+the plugin, [kind-compose](https://github.com/blairham/kind-compose), and then shows the same
+lifecycle from Go.
 
-## 1. Install
-
-```sh
-go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
-```
-
-Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases)
-and [verify it](../SECURITY.md#verifying-a-release).
-
-## 2. A cluster
-
-```sh
-kind create cluster --name dev
-```
-
-kind adds the context `kind-dev` to your kubeconfig. k8s-rigging reads that kubeconfig and never
-changes its current context.
-
-## 3. A stack
+## 1. A stack
 
 In an empty directory, `stack.yaml`:
 
@@ -45,77 +29,61 @@ services:
       kind: StatefulSet
       storage: {size: 1Gi}
   web:
-    image: nginx:1.27
+    build: {context: web}                # built, pushed to the cluster's registry, and run
     ports: [{container: 80, name: http}]
     dependsOn:
       db: {condition: ready}
 ```
 
-and `backends.yaml` beside it:
+with `web/Dockerfile`:
+
+```dockerfile
+FROM nginx:1.27
+```
+
+## 2. A backend
+
+`backends.yaml` beside it names the cluster and the engine:
 
 ```yaml
+default: dev
 backends:
   dev:
     cluster:
-      provider: existing
-      options: {context: kind-dev}
-default: dev
+      provider: kind
+      options: {registry: true}   # a local registry the nodes pull built images from
+    engine: k8s-rigging
 ```
 
-## 4. Check it
+## 3. Up, read back, down
 
 ```sh
-k8s-rigging validate
+kind-compose up        # makes the cluster, builds web, applies, waits for every service
+kind-compose ps        # each service's state
+kind-compose down -v   # removes the environment, its volumes, and the cluster it made
 ```
 
-`validate` needs no cluster. Every problem is reported at once, by file, line and column: misspell
-`image` and it answers `stack.yaml:20:5: services.web.imag: unknown field "imag"`.
+kind-compose downloads the signed `stack/engine/k8s-rigging` plugin, checks its signature, and
+runs it on a session to the cluster. The environment lives in the namespace `rigging-demo`; run
+`up` again after editing the stack and only what changed is changed. k8s-rigging never changes
+your kubeconfig's current context, and removes only what carries the environment's labels.
+
+## 4. The same from Go
+
+[`examples/lifecycle`](../examples/lifecycle/main.go) is a short program that loads a stack and
+runs the engine on the cluster a kubeconfig names: `Up`, `Status`, `Describe` and `Down`, the calls
+a host makes. Point it at a scratch cluster:
 
 ```sh
-k8s-rigging plan
+kind create cluster --name scratch --kubeconfig ./scratch.kubeconfig
+go run github.com/blairham/k8s-rigging/examples/lifecycle@latest -kubeconfig ./scratch.kubeconfig -dir .
+kind delete cluster --name scratch
 ```
 
-`plan` reads the cluster and shows every object and Secret `up` would make, changing nothing.
-Secret values are never printed, only fingerprints.
-
-## 5. Bring it up
-
-```sh
-k8s-rigging up
-```
-
-`up` applies the plan and returns once every service is ready. `web` waits for `db`. Progress goes
-to standard error and the services' addresses inside the cluster to standard output:
-
-```text
-db  tcp://db.rigging-demo.svc:5432
-web  tcp://web.rigging-demo.svc:80
-```
-
-The environment lives in the namespace `rigging-demo`. Run it again
-after editing the stack: it changes only what changed and removes what was dropped.
-
-## 6. Read it back
-
-```sh
-k8s-rigging status      # each service's state
-k8s-rigging list        # every environment on the cluster
-k8s-rigging describe    # the backend that runs it, and what each service is made of
-```
-
-These read the cluster's labels alone. With `-env demo`, `status` needs no stack file at all.
-
-## 7. Tear it down
-
-```sh
-k8s-rigging down
-kind delete cluster --name dev
-```
-
-`down` removes only what carries the environment's labels.
+It builds nothing (it passes no `Builder`), so give it a stack whose services all have an `image`.
 
 ## Next
 
-- [Stack file reference](reference/stack-file.md): the `kubernetes:` blocks.
-- [CLI reference](cli.md): every command and option, including `-owner`, which lets two people
-  run environments of the same name on one cluster.
+- [Stack file reference](reference/stack-file.md): the `kubernetes:` blocks and the model fields
+  this engine honors.
+- [Packages](architecture/packages.md): what each package does, for embedding the library.

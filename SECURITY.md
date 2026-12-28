@@ -2,19 +2,20 @@
 
 ## What k8s-rigging can do
 
-k8s-rigging is a library and a CLI. It runs **as the program that embeds it**, or as the
-`k8s-rigging` command, with that program's kubeconfig, cluster credentials and registry access.
-The CLI reads only the kubeconfig and context it is given (by default the first file in
-`$KUBECONFIG`, else `~/.kube/config`, and its current context) and hands the library a copy
-holding that one context. What it does with them:
+k8s-rigging is a library and an engine plugin. It runs **as the program that embeds it**, or as
+the plugin a host launches, with that program's cluster credentials and registry access. It reads
+only the kubeconfig its session hands it, never a file, environment variable or default location
+of its own. The plugin runs with the host's environment: it builds with the host's docker and its
+credentials. What it does with them:
 
 - **It creates objects in the cluster and namespace it is given, and removes only its own.**
   Everything it creates carries its identity's labels (`rigging.io/*` by default), and removal
   goes by those labels. It never changes the current kube context, and never overwrites a
   kubeconfig entry it did not add.
-- **It builds and pushes images only where the stack says.** Registry credentials come from a
-  keychain the embedding program supplies; the library stores none.
-- **It forwards ports to `127.0.0.1` only.**
+- **It builds and pushes images only where the stack says**, to the registry it is given or the
+  one the cluster publishes. Registry credentials come from a keychain the embedding program
+  supplies; the library stores none.
+- **It forwards ports to `127.0.0.1` only** (the in-cluster registry's port-forward).
 
 ## Supported versions
 
@@ -30,8 +31,8 @@ repository. A release is built by a workflow running on `main` (release-please m
 the certificate names `main` as its ref and the release's commit as its SHA: pin the SHA, which ties the signature to
 exactly that tag.
 
-`checksums.txt` is signed; it lists the digest of every archive (the binaries and the source). Verify the
-signature, then the archives against it:
+`checksums.txt` is signed; it lists the digest of the source archive (releases before the CLI was
+retired also carried binaries). Verify the signature, then the archive against it:
 
 ```sh
 VERSION=v0.0.0

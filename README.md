@@ -8,13 +8,18 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **k8s-rigging** runs a multi-service development environment on Kubernetes from one declarative
-stack file. It is a CLI and a Go library: the CLI is built only on the public packages, so a tool
-that embeds the library can do anything the CLI does.
+stack file. It is a Go library and a [stack-spec](https://github.com/blairham/stack-spec) engine
+plugin: a host such as [kind-compose](https://github.com/blairham/kind-compose) runs it, and a
+tool can embed it. It has no command of its own.
 
 > [!NOTE]
-> **Pre-release.** It can load a stack, bring it up on a cluster you already have, read it back
-> and tear it down, from the command line or as a library, building its images. Local port
-> forwards and clusters of its own are not here yet; see [Known gaps](#known-gaps).
+> **Pre-release.** It can load a stack, build its images, bring it up on a cluster, read it back
+> and tear it down. Local port forwards and clusters of its own are not here yet; see
+> [Known gaps](#known-gaps).
+>
+> **The `k8s-rigging` CLI is retired.** Run a stack with a host that launches the engine plugin
+> (`engine: k8s-rigging` in kind-compose's `backends.yaml`), or embed the library as
+> [`examples/lifecycle`](examples/lifecycle/main.go) does.
 
 ## Why
 
@@ -41,13 +46,6 @@ and it never changes your current kube context.
 | Plugin | the engine as a signed plugin, `ghcr.io/blairham/stack/engine/k8s-rigging` (stack-spec's engine plugin protocol, family `stack-engine`), so a host such as kind-compose runs it for `engine: k8s-rigging` without compiling it in; see [The engine plugin](#the-engine-plugin) |
 
 ## Quick start
-
-```sh
-go install github.com/blairham/k8s-rigging/cmd/k8s-rigging@latest
-```
-
-Or download a signed archive from the [releases](https://github.com/blairham/k8s-rigging/releases). It is not
-in Homebrew; if you installed it from `blairham/tap`, `brew uninstall k8s-rigging` and use one of these.
 
 A `stack.yaml` is stack-spec's model plus a `kubernetes:` block:
 
@@ -76,34 +74,24 @@ services:
       expose: [{port: http, host: web.example.dev}]
 ```
 
-Beside it, name the cluster in `backends.yaml`:
+Beside it, `backends.yaml` names the cluster and this engine, for a host such as kind-compose:
 
 ```yaml
+default: dev
 backends:
   dev:
-    cluster:
-      provider: existing
-      options: {context: dev}   # a context of your kubeconfig; the current one by default
-default: dev
+    cluster: {provider: kind, options: {registry: true}}
+    engine: k8s-rigging
 ```
 
-Then:
-
-```sh
-k8s-rigging validate    # check the stack, without a cluster
-k8s-rigging plan        # every object and Secret up would make; changes nothing
-k8s-rigging up          # apply, and wait for every service to be ready
-k8s-rigging status      # each service's state
-k8s-rigging down        # remove the environment
-```
-
-[Getting started](docs/getting-started.md) walks through it on a local kind cluster.
+Then `kind-compose up`, `kind-compose ps` and `kind-compose down -v`. From Go, load the stack with
+`stack.Load` and call the engine (`rigging.New`, then `Up`, `Status`, `Down`) on a session to the
+cluster; [`examples/lifecycle`](examples/lifecycle/main.go) is the whole of it.
+[Getting started](docs/getting-started.md) walks through both on a local kind cluster.
 
 ## How it runs
 
-The CLI loads the stack, resolves the backend (`backends.yaml` in the project, then in your config
-directory, then flags), and hands the library a kubeconfig holding the one context it was given.
-The library then:
+The host loads the stack and hands the engine a session to one cluster. The library then:
 
 1. **resolves** the stack for one environment on one cluster (`stack`), with no I/O;
 2. **plans** every Secret (`secret`) and **renders** every object into units with readiness rules
@@ -112,9 +100,9 @@ The library then:
    dropped (`apply`);
 4. **reads back** what is running by its labels alone (`inspect`).
 
-The `existing` provider, from [cluster-providers](https://github.com/blairham/cluster-providers),
-is the only one so far: it runs on a cluster you already have and never changes its current
-context. Every package and what it may import is in [Packages](docs/architecture/packages.md).
+Sessions come from [cluster-providers](https://github.com/blairham/cluster-providers)
+(`cluster.FromProvider`) or anything that hands out a kubeconfig; the engine never changes a
+kubeconfig's current context. Every package and what it may import is in [Packages](docs/architecture/packages.md).
 
 ### The engine plugin
 
@@ -156,15 +144,14 @@ registry works, with standard docker credentials; there is no code for any one p
 |---|---|
 | [Getting started](docs/getting-started.md) | a stack up on a local cluster, read back, and torn down |
 | [Stack file reference](docs/reference/stack-file.md) | the `kubernetes:` blocks, tokens, extensions and the identity |
-| [CLI reference](docs/cli.md) | every command and option, generated from the commands' help |
 | [Packages](docs/architecture/packages.md) | what each package does, and the rules the tests enforce |
 | [Docs index](docs/README.md) | everything above, by kind |
 
 ### Known gaps
 
-- No local port forwards: `up` prints the services' addresses inside the cluster.
-- No clusters of its own: `existing` is the only provider, `-vcluster` is refused by this build,
-  and `isolation: dedicated` is refused on a cluster that is not layered.
+- No local port forwards: `Up` returns the services' addresses inside the cluster.
+- No clusters of its own: the host's provider makes the cluster, and `isolation: dedicated` is
+  refused on a cluster that is not layered.
 
 ## Tests
 
@@ -173,10 +160,11 @@ go test -race ./...
 ```
 
 No docker or cluster needed, and no test reads your real kubeconfig or home directory. The
-**envtest tier** (`apply`, the root package's engine and conformance tests, and the CLI's lifecycle
-test) runs a real kube-apiserver and etcd; it skips without their binaries, and `make test-envtest`
-fetches them and fails without them, as CI does. `architecture_test.go` enforces the import graph and
-that only the CLI touches the process.
+**envtest tier** (`apply`, the root package's engine and conformance tests, the plugin's
+conformance over the wire, and the example program's lifecycle test) runs a real kube-apiserver and
+etcd; it skips without their binaries, and `make test-envtest` fetches them and fails without them,
+as CI does. `architecture_test.go` enforces the import graph and that only the plugin and the
+examples touch the process.
 
 ## Contributing
 
