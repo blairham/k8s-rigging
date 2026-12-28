@@ -38,6 +38,7 @@ and it never changes your current kube context.
 | Apply | server-side apply as one KEP-3659 ApplySet per scope, level by level with readiness, pruning what dropped out of the stack |
 | Read back | `list`, `status` and `describe` from the cluster's labels alone, with no stack file needed |
 | Library | `Engine` implements stack-spec's engine contract and passes its conformance suite |
+| Plugin | the engine as a signed plugin, `ghcr.io/blairham/stack/engine/k8s-rigging` (stack-spec's engine plugin protocol, family `stack-engine`), so a host such as kind-compose runs it for `engine: k8s-rigging` without compiling it in; see [The engine plugin](#the-engine-plugin) |
 
 ## Quick start
 
@@ -114,6 +115,23 @@ The library then:
 The `existing` provider, from [cluster-providers](https://github.com/blairham/cluster-providers),
 is the only one so far: it runs on a cluster you already have and never changes its current
 context. Every package and what it may import is in [Packages](docs/architecture/packages.md).
+
+### The engine plugin
+
+`plugins/k8s-rigging` is the engine as a plugin binary, its own Go module, released as
+`plugins/k8s-rigging/vX.Y.Z` and published signed to `ghcr.io/blairham/stack/engine/k8s-rigging`.
+A host downloads it, verifies its signature and launches it; the session crosses as a kubeconfig.
+A backend may set these options for it:
+
+```yaml
+engine: k8s-rigging
+engineOptions:
+  identity: {name: devtool, domain: devtool.example.dev, partOf: devtool} # default rigging, rigging.io
+  adopt: false   # take over same-named objects it did not create
+  poll: 1s       # how often readiness is checked
+```
+
+The plugin runs with the host's environment, so a secret taken from the caller is read from it.
 
 ## Documentation
 

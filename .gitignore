@@ -4,3 +4,5 @@ coverage.out
 coverage.html
 *.test
 .DS_Store
+# The plugin binary a bare go build leaves in its module directory.
+/plugins/k8s-rigging/k8s-rigging

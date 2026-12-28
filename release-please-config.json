@@ -58,6 +58,15 @@
     }
   ],
   "packages": {
-    ".": {}
+    ".": {
+      "exclude-paths": [
+        "plugins/k8s-rigging"
+      ]
+    },
+    "plugins/k8s-rigging": {
+      "component": "plugins/k8s-rigging",
+      "include-component-in-tag": true,
+      "tag-separator": "/"
+    }
   }
 }

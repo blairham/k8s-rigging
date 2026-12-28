@@ -28,6 +28,7 @@ embedding tool can do anything the CLI does.
 | `cluster` | clients for a stack-spec engine session, and the cluster's capabilities (from the session, else discovered) and stable ID (the `kube-system` UID); `FromProvider` adapts a `github.com/blairham/cluster-providers` session, the CLI's only way to a cluster |
 | `inspect` | reads environments back by their labels alone: `List`, `Describe`, a health per environment and a state per service |
 | `rigging` (root) | `Engine`, stack-spec's engine contract on top of all of the above, run against stack-spec's conformance suite; `Plan` and `List` besides |
+| `plugins/k8s-rigging` | its own module: the engine as a plugin binary (stack-spec's `plugin/serve`), with options `identity`, `adopt` and `poll`, and secrets from its process; released as `plugins/k8s-rigging/vX.Y.Z` and published to `stack/engine/k8s-rigging` by `publish-plugin.yml`, and built to a local layout by the `Plugin artifacts` CI job on every change. Its `go.mod` replaces the library with `../..`; `make` targets run in both modules, and its envtest conformance runs over the plugin protocol |
 | `command`, `cmd/k8s-rigging` | the CLI: `validate`, `plan`, `up`, `down`, `list`, `status`, `describe`, `version`; the backend comes from `backends.yaml` and flags through stack-spec's `backends` package |
 
 ## Package rules
@@ -40,7 +41,7 @@ embedding tool can do anything the CLI does.
 - `identity`, `capability` and `portstore` import only the standard library. `secret`
   and `render` add `k8s.io/api` and `k8s.io/apimachinery`, never a client; `apply`, `cluster`,
   `inspect` and the root talk to a cluster, only through clients built from an engine session.
-- **Only `command/` and `cmd/` touch the process**: no `flag`, `log` or `os/signal`, and none of
+- **Only `command/`, `cmd/` and `plugins/` touch the process**: no `flag`, `log` or `os/signal`, and none of
   `os`'s environment, stream, exit, working-directory or home-directory members elsewhere.
 - **No package-level `var`.** Defaults are functions and sentinel errors are constants. The one
   exception is a main package under `cmd/`, for the version the release build stamps with
