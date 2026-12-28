@@ -3,60 +3,33 @@ version: 2
 # GoReleaser configuration for k8s-rigging
 # See: https://goreleaser.com
 #
-# k8s-rigging is a library and a CLI. Library consumers `go get` it by tag;
-# the release builds the k8s-rigging binary as release archives (no Homebrew
-# formula: only the ecosystem's user-facing CLIs ship there), and signs
-# checksums.txt over every archive. release.yml attaches
-# build provenance.
+# k8s-rigging is a library: consumers `go get` it by tag, and the Go checksum
+# database already pins what each tag contains. Nothing is built here (the
+# engine's plugin binary is released on its own plugins/k8s-rigging/vX.Y.Z
+# tags by publish-plugin.yml). What a release adds is a GitHub release
+# carrying the tagged source, a signed checksums.txt over it, and build
+# provenance (attached by release.yml), so the tree a tag names can be
+# verified without trusting this repository.
 project_name: k8s-rigging
 
 builds:
-  - id: k8s-rigging
-    binary: k8s-rigging
-    main: ./cmd/k8s-rigging
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-      - darwin
-    goarch:
-      - amd64
-      - arm64
-    ldflags:
-      - -s -w
-      - -X main.version={{.Version}}
+  - skip: true
 
-archives:
-  - id: default
-    formats:
-      - tar.gz
-    # OS and Arch as uname prints them.
-    name_template: >-
-      {{ .ProjectName }}_ {{- title .Os }}_ {{- if eq .Arch "amd64" }}x86_64 {{- else }}{{ .Arch }}{{ end }}
+# No binary archives, only the source one below.
+archives: []
 
-# macOS signing and notarization, gated on isEnvSet so a release still
-# succeeds unsigned while the secrets are absent.
-notarize:
-  macos:
-    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
-      ids:
-        - k8s-rigging
-      sign:
-        certificate: "{{.Env.MACOS_SIGN_P12}}"
-        password: "{{.Env.MACOS_SIGN_PASSWORD}}"
-      notarize:
-        issuer_id: "{{.Env.MACOS_NOTARY_ISSUER_ID}}"
-        key_id: "{{.Env.MACOS_NOTARY_KEY_ID}}"
-        key: "{{.Env.MACOS_NOTARY_KEY}}"
-        wait: true
+source:
+  enabled: true
+  name_template: '{{ .ProjectName }}-{{ .Version }}'
+  format: tar.gz
 
 checksum:
   name_template: 'checksums.txt'
 
 # Keyless cosign signatures, from the release workflow's own GitHub identity:
 # no key to store or leak, and the certificate names the exact workflow and tag
-# that produced the release. Signing checksums.txt covers every archive, since
-# it lists their digests. See SECURITY.md for how to verify.
+# that produced the release. Signing checksums.txt covers the source archive,
+# since it lists its digest. See SECURITY.md for how to verify.
 signs:
   - cmd: cosign
     signature: "${artifact}.sigstore.json"
@@ -73,10 +46,6 @@ snapshot:
 # The notes are the tag's CHANGELOG.md section, passed by release.yml with
 # --release-notes, which replaces the generated commit list. Do not set
 # `changelog.disable`: it skips the stage that reads --release-notes too.
-
-# The tagged source tarball, for building from source.
-source:
-  enabled: true
 
 release:
   draft: false

@@ -49,8 +49,8 @@ func importGraph() map[string][]string {
 		"internal/kubetest": {},
 		"cluster":           {"capability"},
 		"inspect":           {"identity", "apply"},
-		"command":           {".", "cluster", "identity", "inspect", "render"},
-		"cmd/k8s-rigging":   {"command"},
+		// The example program, a main: what an embedding tool does.
+		"examples/lifecycle": {".", "cluster", "stack"},
 		// The engine's plugin binary, its own module: a main, like cmd/.
 		"plugins/k8s-rigging": {".", "capability", "identity", "image"},
 	}
@@ -61,9 +61,9 @@ func importGraph() map[string][]string {
 func stdlibOnly() []string { return []string{"identity", "capability", "portstore"} }
 
 // processDirs may touch the process: the environment, standard streams,
-// exit, signals, the working and home directories. plugins/ holds plugin
-// binaries, mains like those under cmd/.
-func processDirs() []string { return []string{"command", "cmd", "plugins"} }
+// exit, signals, the working and home directories. They hold mains: plugin
+// binaries and example programs.
+func processDirs() []string { return []string{"examples", "plugins"} }
 
 // forbiddenPackages are imports only processDirs may use.
 func forbiddenPackages() []string { return []string{"flag", "log", "os/signal"} }
@@ -174,13 +174,11 @@ func violations(src *pkgSource, graph map[string][]string) []string {
 				report(imp.Pos(), "%s imports only the standard library, not %s", src.dir, ip)
 			}
 			if !process && slices.Contains(forbiddenPackages(), ip) {
-				report(imp.Pos(), "only command/ and cmd/ may import %s", ip)
+				report(imp.Pos(), "only examples/ and plugins/ may import %s", ip)
 			}
 		}
 		for _, decl := range f.Decls {
-			// A main package may hold the version the release build stamps
-			// with -ldflags -X, which needs a var.
-			if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.VAR && !strings.HasPrefix(src.dir, "cmd/") {
+			if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
 				for _, spec := range g.Specs {
 					vs, ok := spec.(*ast.ValueSpec)
 					if !ok {
@@ -207,7 +205,7 @@ func violations(src *pkgSource, graph map[string][]string) []string {
 				return true
 			}
 			if banned := forbiddenCalls()[names[x.Name]]; slices.Contains(banned, sel.Sel.Name) {
-				report(sel.Pos(), "only command/ and cmd/ may use %s.%s", names[x.Name], sel.Sel.Name)
+				report(sel.Pos(), "only examples/ and plugins/ may use %s.%s", names[x.Name], sel.Sel.Name)
 			}
 			return true
 		})
@@ -216,7 +214,7 @@ func violations(src *pkgSource, graph map[string][]string) []string {
 }
 
 // TestArchitecture enforces the import graph, the standard-library-only
-// leaves, that only command/ and cmd/ touch the process, and that no
+// leaves, that only examples/ and plugins/ touch the process, and that no
 // package keeps mutable state.
 func TestArchitecture(t *testing.T) {
 	pkgs, err := packages(".")
@@ -251,13 +249,13 @@ func TestArchitectureCanFail(t *testing.T) {
 	}
 	got := violations(src, importGraph())
 	want := []string{
-		"bad.go:8: only command/ and cmd/ may import flag",
+		"bad.go:8: only examples/ and plugins/ may import flag",
 		"bad.go:12: identity imports only the standard library, not example.dev/thing",
 		"bad.go:13: identity may not import stack",
 		"bad.go:16: package-level var cache: the library keeps no mutable state",
-		"bad.go:21: only command/ and cmd/ may use os.Getenv",
-		"bad.go:22: only command/ and cmd/ may use fmt.Println",
-		"bad.go:23: only command/ and cmd/ may use os.Exit",
+		"bad.go:21: only examples/ and plugins/ may use os.Getenv",
+		"bad.go:22: only examples/ and plugins/ may use fmt.Println",
+		"bad.go:23: only examples/ and plugins/ may use os.Exit",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

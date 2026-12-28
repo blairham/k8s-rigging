@@ -11,7 +11,6 @@
 | Doc | What it covers |
 |---|---|
 | [reference/stack-file.md](reference/stack-file.md) | The `kubernetes:` blocks, tokens, extensions and the identity |
-| [cli.md](cli.md) | Every command and option, generated from the commands' help by `make docs` |
 
 ## Design
 

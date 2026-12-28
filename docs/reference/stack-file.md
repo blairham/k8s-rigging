@@ -102,6 +102,6 @@ an identity are a versioned contract, pinned by `identity/testdata/contract-v1.g
 
 ## The backend is not in the stack
 
-The cluster and engine come from `backends.yaml` (in the project directory, then
-`k8s-rigging/backends.yaml` in your config directory) or from flags, never from the stack file.
-See the [CLI reference](../cli.md) for the backend options.
+The cluster and engine come from the host that runs the engine (such as kind-compose's
+`backends.yaml`, with `engine: k8s-rigging`), never from the stack file. The engine's own options
+are in the [README](../../README.md#the-engine-plugin).

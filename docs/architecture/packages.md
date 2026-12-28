@@ -1,7 +1,8 @@
 # Packages
 
-k8s-rigging is a library first: the CLI in `command/` is built only on the public packages below,
-so a tool that embeds the library can do anything the CLI does.
+k8s-rigging is a library and an engine plugin. The plugin (`plugins/k8s-rigging`) and the example
+program (`examples/lifecycle`) are built only on the public packages below, so a tool that embeds
+the library can do anything they do.
 
 | Package | What it does |
 |---|---|
@@ -16,7 +17,8 @@ so a tool that embeds the library can do anything the CLI does.
 | `image` | builds a stack's images with docker buildx, tags each by its content, and pushes the ones a registry lacks, with an injected keychain and no provider-specific code; `InCluster` runs a registry in the cluster for one with none |
 | `inspect` | reads environments back from a cluster by their labels alone: which exist, their health, and what each service is made of |
 | `rigging` (the root) | `Engine`, which implements stack-spec's engine contract (check, up, down, status, describe, endpoints, scale, restart, kill, logs, exec) and passes its conformance suite, plus `Plan` and `List` |
-| `command` | the CLI, on the packages above alone |
+| `plugins/k8s-rigging` | the engine as a stack-spec plugin binary, its own module, on the packages above alone |
+| `examples/lifecycle` | a program that loads a stack and runs the engine's lifecycle on a cluster: what a host does |
 
 ## Rules the tests enforce
 
