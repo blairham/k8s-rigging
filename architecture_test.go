@@ -36,8 +36,10 @@ func importGraph() map[string][]string {
 			"apply",
 			"cluster",
 			"inspect",
+			"image",
 		},
 		"identity":          {},
+		"image":             {"capability"},
 		"capability":        {},
 		"stack":             {"identity", "capability"},
 		"secret":            {"identity", "stack"},
@@ -50,7 +52,7 @@ func importGraph() map[string][]string {
 		"command":           {".", "cluster", "identity", "inspect", "render"},
 		"cmd/k8s-rigging":   {"command"},
 		// The engine's plugin binary, its own module: a main, like cmd/.
-		"plugins/k8s-rigging": {".", "identity"},
+		"plugins/k8s-rigging": {".", "capability", "identity", "image"},
 	}
 }
 

@@ -90,12 +90,23 @@ func TestThePluginServesItsEngine(t *testing.T) {
 // secrets come from the process.
 func TestOpenPassesTheOptions(t *testing.T) {
 	lookup := func(k string) (string, bool) { return "v-" + k, true }
-	e, err := driver{env: lookup}.Open(&Options{Poll: time.Second})
+	d := driver{env: lookup, environ: func() []string { return nil }, scratch: t.TempDir}
+	e, err := d.Open(&Options{Poll: time.Second})
 	if err != nil || e == nil {
 		t.Fatalf("open: %v", err)
 	}
-	if _, err := (driver{env: lookup}).Open(nil); err != nil {
+	// The plugin builds images, from the host's directory by default.
+	if !e.Capabilities().Has(engine.FeatureBuild) {
+		t.Errorf("build not claimed: %v", e.Capabilities().Features)
+	}
+	if _, err := d.Open(nil); err != nil {
 		t.Errorf("no options: %v", err)
+	}
+	if _, err := d.Open(&Options{Registry: RegistryOptions{Push: "localhost:5001"}, ProjectDir: t.TempDir()}); err != nil {
+		t.Errorf("a registry: %v", err)
+	}
+	if _, err := d.Open(&Options{Registry: RegistryOptions{Pull: "x:1"}}); err == nil {
+		t.Error("a registry with no push host was accepted")
 	}
 }
 

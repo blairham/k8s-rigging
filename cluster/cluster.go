@@ -104,16 +104,27 @@ func Capabilities(ctx context.Context, sess engine.Session, c *Clients) (capabil
 		if err != nil {
 			return capability.Capabilities{}, err
 		}
+		if caps.Registry == nil {
+			if caps.Registry, err = LocalRegistry(ctx, c.Kube); err != nil {
+				return capability.Capabilities{}, err
+			}
+		}
 		return caps, caps.Validate()
 	}
 	return Discover(ctx, c)
 }
 
 // Discover reads what it can of a cluster's capabilities from the cluster
-// itself: today, its default IngressClass (or its only one). Everything it
+// itself: its default IngressClass (or its only one), and the local
+// registry it publishes by KEP-1755 ([LocalRegistry]). Everything it
 // cannot read stays unset, which means "not offered".
 func Discover(ctx context.Context, c *Clients) (capability.Capabilities, error) {
 	var caps capability.Capabilities
+	reg, err := LocalRegistry(ctx, c.Kube)
+	if err != nil {
+		return caps, err
+	}
+	caps.Registry = reg
 	list, err := c.Kube.NetworkingV1().IngressClasses().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return caps, fmt.Errorf("cluster: listing IngressClasses: %w", err)

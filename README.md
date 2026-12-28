@@ -13,8 +13,8 @@ that embeds the library can do anything the CLI does.
 
 > [!NOTE]
 > **Pre-release.** It can load a stack, bring it up on a cluster you already have, read it back
-> and tear it down, from the command line or as a library. Image builds, local port forwards and
-> clusters of its own are not here yet; see [Known gaps](#known-gaps).
+> and tear it down, from the command line or as a library, building its images. Local port
+> forwards and clusters of its own are not here yet; see [Known gaps](#known-gaps).
 
 ## Why
 
@@ -129,9 +129,26 @@ engineOptions:
   identity: {name: devtool, domain: devtool.example.dev, partOf: devtool} # default rigging, rigging.io
   adopt: false   # take over same-named objects it did not create
   poll: 1s       # how often readiness is checked
+  projectDir: .  # build contexts are relative to this; default the host's directory
+  docker: docker # the docker that builds images
+  platform: ""   # e.g. linux/amd64; default docker's
+  registry: {push: localhost:5001, pull: registry:5000} # default the cluster's own
+  inClusterRegistry: false # run a registry in the cluster when it has none
 ```
 
-The plugin runs with the host's environment, so a secret taken from the caller is read from it.
+The plugin runs with the host's environment, so a secret taken from the caller is read from it,
+and builds use docker's own credentials and settings.
+
+### Image builds
+
+A service with `build:` is built with `docker buildx` and pushed to a registry the cluster pulls
+from, tagged by its content (`h-` and a hash of the build's settings and context), so an image the
+registry already has is not built again. The registry is, in order: the engine's `registry`
+option; the cluster's own, from its provider or published in `kube-public/local-registry-hosting`
+(KEP-1755, as kind's local registry is); or, with `inClusterRegistry`, a registry the engine runs
+in the cluster (`rigging-registry` namespace), pushed to through a port-forward and pulled by
+nodes from `localhost:<node port>`. With none, `up` refuses the stack and says so. Any OCI
+registry works, with standard docker credentials; there is no code for any one provider.
 
 ## Documentation
 
@@ -145,7 +162,6 @@ The plugin runs with the host's environment, so a secret taken from the caller i
 
 ### Known gaps
 
-- No image builds: every image must already be pullable by the cluster.
 - No local port forwards: `up` prints the services' addresses inside the cluster.
 - No clusters of its own: `existing` is the only provider, `-vcluster` is refused by this build,
   and `isolation: dedicated` is refused on a cluster that is not layered.

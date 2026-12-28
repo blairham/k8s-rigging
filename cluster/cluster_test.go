@@ -50,6 +50,62 @@ func TestDiscoverIngressClass(t *testing.T) {
 	}
 }
 
+func hosting(data string) *corev1.ConfigMap {
+	return &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Namespace: LocalRegistryNamespace, Name: LocalRegistryConfigMap},
+		Data:       map[string]string{LocalRegistryKey: data},
+	}
+}
+
+func TestLocalRegistry(t *testing.T) {
+	for _, tt := range []struct {
+		want    *capability.Registry
+		name    string
+		objects []runtime.Object
+		err     bool
+	}{
+		{name: "none published"},
+		{
+			name:    "kind's",
+			objects: []runtime.Object{hosting("host: \"localhost:5001\"\nhostFromContainerRuntime: \"kind-registry:5000\"\nhelp: https://example.dev\n")},
+			want:    &capability.Registry{Push: "localhost:5001", Pull: "kind-registry:5000"},
+		},
+		{
+			name:    "one host for both",
+			objects: []runtime.Object{hosting("host: localhost:5000\n")},
+			want:    &capability.Registry{Push: "localhost:5000"},
+		},
+		{name: "no host", objects: []runtime.Object{hosting("help: x\n")}},
+		{name: "not YAML", objects: []runtime.Object{hosting("host: [\n")}, err: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := LocalRegistry(t.Context(), fake.NewClientset(tt.objects...))
+			if (err != nil) != tt.err {
+				t.Fatalf("err = %v", err)
+			}
+			if (got == nil) != (tt.want == nil) || got != nil && *got != *tt.want {
+				t.Errorf("LocalRegistry = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+	// Discover and a session that knows no registry both read it; a
+	// session's own registry wins.
+	c := &Clients{Kube: fake.NewClientset(hosting("host: localhost:5001\n"))}
+	caps, err := Discover(t.Context(), c)
+	if err != nil || caps.Registry == nil || caps.Registry.Push != "localhost:5001" {
+		t.Errorf("Discover: %+v, %v", caps.Registry, err)
+	}
+	caps, err = Capabilities(t.Context(), sourced{session{caps: &capability.Capabilities{}}}, c)
+	if err != nil || caps.Registry == nil || caps.Registry.Push != "localhost:5001" {
+		t.Errorf("a session without one: %+v, %v", caps.Registry, err)
+	}
+	own := &capability.Capabilities{Registry: &capability.Registry{Push: "own:5000"}}
+	caps, err = Capabilities(t.Context(), sourced{session{caps: own}}, c)
+	if err != nil || caps.Registry.Push != "own:5000" {
+		t.Errorf("a session's own: %+v, %v", caps.Registry, err)
+	}
+}
+
 type session struct {
 	caps *capability.Capabilities
 	id   string
