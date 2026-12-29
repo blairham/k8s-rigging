@@ -116,7 +116,7 @@ engine: k8s-rigging
 engineOptions:
   identity: {name: devtool, domain: devtool.example.dev, partOf: devtool} # default rigging, rigging.io
   adopt: false   # take over same-named objects it did not create
-  poll: 1s       # how often readiness is checked
+  poll: 1s       # how often deletions are checked; readiness is watched
   projectDir: .  # build contexts are relative to this; default the host's directory
   docker: docker # the docker that builds images
   platform: ""   # e.g. linux/amd64; default docker's

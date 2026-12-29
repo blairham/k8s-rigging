@@ -21,36 +21,43 @@ import (
 // applyObject applies o with server-side apply, after checking that what
 // exists is this environment's. A rerunnable unit's object whose content
 // changed is deleted and created again, since a Job cannot change in place.
-func (s *scopeRun) applyObject(ctx context.Context, u unit, o *unstructured.Unstructured) error {
+// It returns the object as the server applied it, with its resourceVersion,
+// which the readiness wait watches from instead of reading it again.
+func (s *scopeRun) applyObject(
+	ctx context.Context,
+	u unit,
+	o *unstructured.Unstructured,
+) (*unstructured.Unstructured, error) {
 	gvk := o.GroupVersionKind()
 	ref := refOf(o)
 	ri, _, err := s.resource(gvk.GroupKind(), gvk.Version, o.GetNamespace())
 	if err != nil {
-		return wrap("finding the API of", ref, err)
+		return nil, wrap("finding the API of", ref, err)
 	}
 	live, err := ri.Get(ctx, o.GetName(), metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
 		live = nil
 	case err != nil:
-		return wrap("reading", ref, err)
+		return nil, wrap("reading", ref, err)
 	case !s.owns(live.GetLabels()) && !s.opts.Adopt:
-		return &ForeignError{Object: ref}
+		return nil, &ForeignError{Object: ref}
 	}
 	recreated := false
 	if u.rerunnable {
 		if recreated, err = s.rerun(ctx, ri, o, live, u.timeout); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	data, err := json.Marshal(o.Object)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	force := true
-	if _, err := ri.Patch(ctx, o.GetName(), types.ApplyPatchType, data,
-		metav1.PatchOptions{FieldManager: s.id.FieldManager(), Force: &force}); err != nil {
-		return wrap("applying", ref, err)
+	applied, err := ri.Patch(ctx, o.GetName(), types.ApplyPatchType, data,
+		metav1.PatchOptions{FieldManager: s.id.FieldManager(), Force: &force})
+	if err != nil {
+		return nil, wrap("applying", ref, err)
 	}
 	s.res.Applied = append(s.res.Applied, ref)
 	ev := EventApplied
@@ -58,7 +65,7 @@ func (s *scopeRun) applyObject(ctx context.Context, u unit, o *unstructured.Unst
 		ev = EventRecreated
 	}
 	s.emit(Event{Type: ev, Scope: s.scope, Unit: u.name, Object: ref})
-	return nil
+	return applied, nil
 }
 
 // rerun stamps o with a hash of its content and, when the live object has
