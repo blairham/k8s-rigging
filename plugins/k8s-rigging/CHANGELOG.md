@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/blairham/k8s-rigging/compare/plugins/k8s-rigging/v0.1.0...plugins/k8s-rigging/v0.1.1) (2026-12-29)
+
+
+### Fixed
+
+* **apply:** wait for readiness by watching from the applied resourceVersion ([#77](https://github.com/blairham/k8s-rigging/issues/77)) ([18dfd4a](https://github.com/blairham/k8s-rigging/commit/18dfd4a983ea1ce375d8eaa6d4ed00a16d241a19)), closes [#76](https://github.com/blairham/k8s-rigging/issues/76)
+
 ## [0.1.0](https://github.com/blairham/k8s-rigging/compare/plugins/k8s-rigging/v0.0.0...plugins/k8s-rigging/v0.1.0) (2026-12-28)
 
 
