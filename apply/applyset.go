@@ -332,7 +332,8 @@ func (s *scopeRun) apply(ctx context.Context, us []unit) error {
 	return s.writeParent(ctx, next)
 }
 
-// levels applies each level's units, then waits for all of them.
+// levels applies each level's units, then waits for all of them, from the
+// objects as the server applied them.
 func (s *scopeRun) levels(ctx context.Context, us []unit) error {
 	for start := 0; start < len(us); {
 		end := start + 1
@@ -341,16 +342,19 @@ func (s *scopeRun) levels(ctx context.Context, us []unit) error {
 		}
 		level := us[start:end]
 		begun := time.Now()
-		for _, u := range level {
+		applied := make([][]*unstructured.Unstructured, len(level))
+		for i, u := range level {
 			for _, o := range u.objects {
-				if err := s.applyObject(ctx, u, o); err != nil {
+				live, err := s.applyObject(ctx, u, o)
+				if err != nil {
 					return err
 				}
+				applied[i] = append(applied[i], live)
 			}
 		}
 		var errs []error
-		for _, u := range level {
-			if err := s.wait(ctx, u, begun.Add(u.timeout)); err != nil {
+		for i, u := range level {
+			if err := s.wait(ctx, u, applied[i], begun.Add(u.timeout)); err != nil {
 				errs = append(errs, err)
 			}
 		}

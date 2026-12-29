@@ -13,9 +13,11 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/blairham/k8s-rigging/render"
 )
@@ -137,71 +139,153 @@ func condition(o *unstructured.Unstructured, typ string) (cond, bool) {
 	return cond{}, false
 }
 
-// wait polls u's objects until all are ready, one is failed, or deadline
-// passes. It reports waiting only when what it waits for changes, and says
-// what the unit's pods are doing.
-func (s *scopeRun) wait(ctx context.Context, u unit, deadline time.Time) error {
+// wait waits until u's objects are all ready, one is failed, or deadline
+// passes. It never reads an object right after applying it: it starts from
+// applied, the objects as the server applied them, and watches each from
+// its resourceVersion, judging it with Ready on every event. The deadline
+// is only the ceiling for a failure. It reports waiting only when what it
+// waits for changes, and says what the unit's pods are doing, from a watch
+// on them.
+func (s *scopeRun) wait(ctx context.Context, u unit, applied []*unstructured.Unstructured, deadline time.Time) error {
 	if u.readiness == render.ReadyExists || u.readiness == "" {
 		return nil
 	}
 	wctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	last, act := "", ""
-	for {
-		ready, waiting, cause, err := s.check(wctx, u)
-		switch {
-		case err != nil && ctx.Err() == nil && wctx.Err() != nil:
-			return s.notReady(ctx, u, waiting, nil)
-		case err != nil:
+	w := &waiter{scopeRun: s, u: u, ctx: ctx, wctx: wctx}
+	w.pods = s.followPods(wctx, u)
+	defer func() { w.pods.stop() }()
+	for i, o := range u.objects {
+		var seed *unstructured.Unstructured
+		if i < len(applied) {
+			seed = applied[i]
+		}
+		if err := w.until(o, seed); err != nil {
 			return err
-		case cause != nil:
-			return s.notReady(ctx, u, "", cause)
-		case ready:
-			s.emit(Event{Type: EventReady, Scope: s.scope, Unit: u.name})
-			return nil
 		}
-		// A pod listing that fails, as one cut off by the deadline does, says
-		// nothing new about the pods: keep what was last read.
-		if a, ok := s.activity(wctx, u); ok {
-			act = a
+	}
+	s.emit(Event{Type: EventReady, Scope: s.scope, Unit: u.name})
+	return nil
+}
+
+// waiter is one unit's wait.
+type waiter struct {
+	ctx  context.Context
+	wctx context.Context
+	*scopeRun
+	pods *follower
+	last string
+	act  string
+	u    unit
+}
+
+// until waits for o to be ready, from seed, o as the server applied it, or
+// from a list when there is none.
+func (w *waiter) until(o, seed *unstructured.Unstructured) error {
+	ref := refOf(o)
+	gvk := o.GroupVersionKind()
+	ri, _, err := w.resource(gvk.GroupKind(), gvk.Version, o.GetNamespace())
+	if err != nil {
+		return err
+	}
+	f := newFollower(ri, metav1.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("metadata.name", o.GetName()).String(),
+	}, o.GetName())
+	defer f.stop()
+	if seed != nil && seed.GetName() == o.GetName() && seed.GetResourceVersion() != "" {
+		f.seed(seed)
+	} else if err := f.list(w.wctx); err != nil {
+		return w.failed("", wrap("reading", ref, err))
+	}
+	for {
+		ready, waiting, err := w.observe(ref, f.items[o.GetName()])
+		if ready || err != nil {
+			return err
 		}
-		if act != "" {
-			waiting += " (" + act + ")"
-		}
-		if waiting != last {
-			s.emit(Event{Type: EventWaiting, Scope: s.scope, Unit: u.name, Message: waiting})
-			last = waiting
-		}
-		if err := sleep(wctx, s.opts.Poll); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return s.notReady(ctx, u, waiting, nil)
+		if err := w.next(ref, f, waiting); err != nil {
+			return err
 		}
 	}
 }
 
-// check reads each object of u and reports the first not ready.
-func (s *scopeRun) check(ctx context.Context, u unit) (ready bool, waiting string, cause, err error) {
-	for _, o := range u.objects {
-		gvk := o.GroupVersionKind()
-		ri, _, rerr := s.resource(gvk.GroupKind(), gvk.Version, o.GetNamespace())
-		if rerr != nil {
-			return false, "", nil, rerr
+// observe evaluates live (nil while it does not exist), emits the waiting
+// message when it changed, and reports whether o is ready, or why it never
+// will be.
+func (w *waiter) observe(ref Ref, live *unstructured.Unstructured) (ready bool, waiting string, err error) {
+	waiting = ref.String() + ": waiting for it to exist"
+	if live != nil {
+		ok, msg, cause := Ready(live)
+		if cause != nil {
+			return false, "", w.notReady(w.ctx, w.u, "", fmt.Errorf("%s: %w", ref, cause))
 		}
-		live, gerr := ri.Get(ctx, o.GetName(), metav1.GetOptions{})
-		if gerr != nil {
-			return false, "", nil, wrap("reading", refOf(o), gerr)
+		if ok {
+			return true, "", nil
 		}
-		ok, w, c := Ready(live)
-		if c != nil {
-			return false, "", fmt.Errorf("%s: %w", refOf(o), c), nil
-		}
-		if !ok {
-			return false, refOf(o).String() + ": " + w, nil, nil
+		waiting = ref.String() + ": " + msg
+	}
+	if w.pods != nil {
+		w.act = activity(toPods(w.pods.items))
+	}
+	if w.act != "" {
+		waiting += " (" + w.act + ")"
+	}
+	if waiting != w.last {
+		w.emit(Event{Type: EventWaiting, Scope: w.scope, Unit: w.u.name, Message: waiting})
+		w.last = waiting
+	}
+	return false, waiting, nil
+}
+
+// next waits for the next event of f or of the unit's pods. Losing the pods'
+// watch only stops the activity text.
+func (w *waiter) next(ref Ref, f *follower, waiting string) error {
+	if f.w == nil {
+		if err := f.start(w.wctx); err != nil {
+			return w.failed(waiting, wrap("watching", ref, err))
 		}
 	}
-	return true, "", nil, nil
+	select {
+	case <-w.wctx.Done():
+		return w.failed(waiting, w.wctx.Err())
+	case ev, ok := <-f.events():
+		if err := f.handle(w.wctx, ev, ok); err != nil {
+			return w.failed(waiting, wrap("watching", ref, err))
+		}
+	case ev, ok := <-w.pods.events():
+		if err := w.pods.handle(w.wctx, ev, ok); err != nil {
+			w.pods.stop()
+			w.pods = nil
+		}
+	}
+	return nil
+}
+
+// failed returns err, or, once the deadline has passed, the unit's
+// NotReadyError: an error caused by the deadline is the deadline's.
+func (w *waiter) failed(waiting string, err error) error {
+	switch {
+	case w.ctx.Err() != nil:
+		return w.ctx.Err()
+	case w.wctx.Err() != nil:
+		return w.notReady(w.ctx, w.u, waiting, nil)
+	}
+	return err
+}
+
+// followPods lists u's pods and watches them from that list; nil for a unit
+// that is no service's, or when its pods cannot be read.
+func (s *scopeRun) followPods(ctx context.Context, u unit) *follower {
+	if u.service == "" || len(u.objects) == 0 {
+		return nil
+	}
+	f := newFollower(s.podClient(u), s.podSelector(u), "")
+	if err := f.list(ctx); err != nil {
+		return nil
+	}
+	if err := f.start(ctx); err != nil {
+		return nil
+	}
+	return f
 }
 
 // notReady builds the error, with what the unit's pods report.
@@ -220,45 +304,55 @@ func (s *scopeRun) pods(ctx context.Context, u unit) ([]corev1.Pod, error) {
 	if u.service == "" || len(u.objects) == 0 {
 		return nil, nil
 	}
-	sel := labels.SelectorFromSet(s.id.SelectorLabels(u.service)).String()
-	list, err := s.t.Dynamic.Resource(schema.GroupVersionResource{Version: "v1", Resource: "pods"}).
-		Namespace(u.objects[0].GetNamespace()).List(ctx, metav1.ListOptions{LabelSelector: sel})
+	list, err := s.podClient(u).List(ctx, s.podSelector(u))
 	if err != nil {
 		return nil, err
 	}
-	pods := make([]corev1.Pod, 0, len(list.Items))
-	for _, item := range list.Items {
+	items := make(map[string]*unstructured.Unstructured, len(list.Items))
+	for i := range list.Items {
+		items[list.Items[i].GetName()] = &list.Items[i]
+	}
+	return toPods(items), nil
+}
+
+func (s *scopeRun) podClient(u unit) dynamic.ResourceInterface {
+	return s.t.Dynamic.Resource(schema.GroupVersionResource{Version: "v1", Resource: "pods"}).
+		Namespace(u.objects[0].GetNamespace())
+}
+
+func (s *scopeRun) podSelector(u unit) metav1.ListOptions {
+	return metav1.ListOptions{LabelSelector: labels.SelectorFromSet(s.id.SelectorLabels(u.service)).String()}
+}
+
+// toPods converts what a pod list or watch read, sorted by name.
+func toPods(items map[string]*unstructured.Unstructured) []corev1.Pod {
+	pods := make([]corev1.Pod, 0, len(items))
+	for _, item := range items {
 		var p corev1.Pod
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(item.Object, &p); err == nil {
 			pods = append(pods, p)
 		}
 	}
 	slices.SortFunc(pods, func(a, b corev1.Pod) int { return compare(a.Name, b.Name) })
-	return pods, nil
+	return pods
 }
 
-// activity says what u's pods are doing while it waits: the first problem
-// PodProblems finds, else the first container still waiting and why (such
-// as ContainerCreating while its image is pulled). Empty when there is
-// nothing to say. It reports false when the pods cannot be read, and the
-// wait then keeps what it last read: a wait is not failed for what is only
-// a progress message, and a read cut off by the deadline is no news.
-func (s *scopeRun) activity(ctx context.Context, u unit) (string, bool) {
-	pods, err := s.pods(ctx, u)
-	if err != nil {
-		return "", false
-	}
+// activity says what pods are doing while their unit waits: the first
+// problem PodProblems finds, else the first container still waiting and why
+// (such as ContainerCreating while its image is pulled). Empty when there
+// is nothing to say.
+func activity(pods []corev1.Pod) string {
 	if pp := PodProblems(pods); len(pp) > 0 {
-		return pp[0].String(), true
+		return pp[0].String()
 	}
 	for _, p := range pods {
 		for _, cs := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
 			if w := cs.State.Waiting; w != nil && w.Reason != "" {
-				return PodProblem{Pod: p.Name, Container: cs.Name, Reason: w.Reason, Message: w.Message}.String(), true
+				return PodProblem{Pod: p.Name, Container: cs.Name, Reason: w.Reason, Message: w.Message}.String()
 			}
 		}
 	}
-	return "", true
+	return ""
 }
 
 // PodProblems lists what pods report as wrong: a container waiting for a
