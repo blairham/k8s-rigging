@@ -532,8 +532,8 @@ func TestHostScope(t *testing.T) {
 
 // TestWaitReportsChanges: while a unit waits, a waiting event is sent only
 // when its message changes, and the message says what the unit's pods are
-// doing. With no controller the Deployment never becomes ready, so the wait
-// polls many times before the context ends it.
+// doing, from a watch of them. With no controller the Deployment never
+// becomes ready, so the wait goes on until the context ends it.
 func TestWaitReportsChanges(t *testing.T) {
 	c := envtest(t)
 	p, s := c.build(webOnly, identity.Env{Name: "quiet"}, capability.Capabilities{})

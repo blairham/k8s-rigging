@@ -35,7 +35,8 @@ import (
 	"github.com/blairham/k8s-rigging/render"
 )
 
-// DefaultPoll is how often readiness is checked when Options leave it unset.
+// DefaultPoll is how often a deletion is checked when Options leave it
+// unset. Readiness is not polled: it is watched.
 const DefaultPoll = time.Second
 
 // kindNamespace and condTrue are spelled once.
@@ -91,7 +92,9 @@ type Options struct {
 	Protect func(namespace string) bool
 	// Events receives progress.
 	Events func(Event)
-	// Poll is how often readiness is checked; DefaultPoll when zero.
+	// Poll is how often a deletion that must finish before an object is
+	// applied again is checked; DefaultPoll when zero. Readiness is watched,
+	// not polled.
 	Poll time.Duration
 	// Adopt takes over objects that exist without the identity's labels,
 	// instead of refusing them.

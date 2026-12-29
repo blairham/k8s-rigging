@@ -46,7 +46,8 @@ type Options struct {
 	Identity IdentityOptions `yaml:"identity"`
 	// Adopt lets Up take over objects of the same name it did not create.
 	Adopt bool `yaml:"adopt"`
-	// Poll is how often readiness is checked. Zero means a second.
+	// Poll is how often a deletion and the in-cluster registry's pod are
+	// checked. Zero means a second. Readiness is watched, not polled.
 	Poll time.Duration `yaml:"poll"`
 	// ProjectDir is the directory the stack's build contexts are relative
 	// to. Empty means the plugin's working directory, which is the host's.

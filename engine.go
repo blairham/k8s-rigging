@@ -65,7 +65,8 @@ type Options struct {
 	Protect func(namespace string) bool
 	// Extensions contribute objects of their own.
 	Extensions []render.Extension
-	// Poll is how often readiness is checked; zero means a second.
+	// Poll is how often a deletion and the in-cluster registry's pod are
+	// checked; zero means a second. Readiness is watched, not polled.
 	Poll time.Duration
 	// Adopt takes over objects and Secrets this tool did not create.
 	Adopt bool
